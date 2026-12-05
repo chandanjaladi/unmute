@@ -1,50 +1,57 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 
-function Login() {
+// role="listener" logs in through the listener endpoint, which refuses speaker accounts.
+function Login({ role }) {
+  const asListener = role === 'listener';
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setErrorMsg('');
-
+    setError('');
+    setSubmitting(true);
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-
-      if (response.ok) {
-        const user = await response.json();
-        localStorage.setItem('unmute_currentUser', JSON.stringify({
-          ...user,
-          isLoggedIn: true
-        }));
-        navigate('/');
-      } else {
-        const message = await response.text();
-        setErrorMsg(message || 'Login failed. Please try again.');
-      }
+      await login(username.trim(), password, { asListener });
+      const fallback = asListener ? '/account' : '/';
+      navigate(location.state?.from || fallback, { replace: true });
     } catch (err) {
-      setErrorMsg("Something went wrong. Please try again.");
+      setError(err.message);
+      setSubmitting(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: '400px', margin: '0 auto' }}>
-      <h2>Login</h2>
-      {errorMsg && <p style={{ color: 'red' }}>{errorMsg}</p>}
-      <form onSubmit={handleLogin}>
-        <input type="text" placeholder="Username" value={username}
-               onChange={e => setUsername(e.target.value)} required />
-        <input type="password" placeholder="Password" value={password}
-               onChange={e => setPassword(e.target.value)} required />
-        <button type="submit">Login</button>
+    <div className="card">
+      <h2>{asListener ? 'Listener login' : 'Log in'}</h2>
+      {location.state?.notice && <p className="notice">{location.state.notice}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <form onSubmit={handleSubmit}>
+        <label>
+          Username
+          <input type="text" autoComplete="username" value={username}
+                 onChange={(e) => setUsername(e.target.value)} required />
+        </label>
+        <label>
+          Password
+          <input type="password" autoComplete="current-password" value={password}
+                 onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        <button type="submit" disabled={submitting}>
+          {submitting ? 'Logging in…' : 'Log in'}
+        </button>
       </form>
+      <p className="muted">
+        No account?{' '}
+        <Link to={asListener ? '/listener-signup' : '/signup'}>Sign up</Link>
+      </p>
     </div>
   );
 }
