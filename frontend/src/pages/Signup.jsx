@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import Alert from '../components/Alert';
+import RoleSwitch from '../components/RoleSwitch';
 
-const EMPTY = { name: '', email: '', username: '', password: '', confirmPassword: '' };
+const EMPTY = { name: '', email: '', username: '', password: '' };
 
 // role="listener" creates a listener account; otherwise a speaker account.
 function Signup({ role }) {
@@ -19,15 +21,10 @@ function Signup({ role }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (form.password !== form.confirmPassword) {
-      setError('Passwords do not match');
-      return;
-    }
     setSubmitting(true);
     try {
       const { name, email, username, password } = form;
-      await signup({ name: name.trim(), email: email.trim(), username: username.trim(), password },
-                   { asListener });
+      await signup({ name: name.trim(), email: email.trim(), username: username.trim(), password }, { asListener });
       navigate(asListener ? '/listener-login' : '/login', {
         state: { notice: 'Account created. You can log in now.' },
       });
@@ -38,44 +35,49 @@ function Signup({ role }) {
   };
 
   return (
-    <div className="card">
-      <h2>{asListener ? 'Become a listener' : 'Sign up'}</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      <form onSubmit={handleSubmit}>
-        <label>
-          Full name
-          <input type="text" autoComplete="name" value={form.name} onChange={update('name')}
-                 maxLength={100} required />
-        </label>
-        <label>
-          Email
-          <input type="email" autoComplete="email" value={form.email} onChange={update('email')} required />
-        </label>
-        <label>
-          Username
-          <input type="text" autoComplete="username" value={form.username} onChange={update('username')}
-                 minLength={3} maxLength={30} pattern="[A-Za-z0-9_.]+"
-                 title="Letters, numbers, _ and ." required />
-        </label>
-        <label>
-          Password
-          <input type="password" autoComplete="new-password" value={form.password}
-                 onChange={update('password')} minLength={8} maxLength={72} required />
-        </label>
-        <label>
-          Confirm password
-          <input type="password" autoComplete="new-password" value={form.confirmPassword}
-                 onChange={update('confirmPassword')} required />
-        </label>
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Creating account…' : 'Sign up'}
-        </button>
-      </form>
-      <p className="muted">
-        Already have an account?{' '}
-        <Link to={asListener ? '/listener-login' : '/login'}>Log in</Link>
+    <>
+      <header className="page-head">
+        <h1>{asListener ? 'Become a listener' : 'Create your account'}</h1>
+        <p>{asListener ? 'Be there for someone who needs to be heard.' : 'Optional. You can talk without one.'}</p>
+      </header>
+
+      <div className="card">
+        <RoleSwitch mode="signup" asListener={asListener} />
+        <form className="stack" onSubmit={handleSubmit}>
+          {error && <Alert tone="error">{error}</Alert>}
+          <div className="field">
+            <label className="field__label" htmlFor="name">Full name</label>
+            <input id="name" className="input" type="text" autoComplete="name" value={form.name}
+                   onChange={update('name')} maxLength={100} required />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="email">Email</label>
+            <input id="email" className="input" type="email" autoComplete="email" value={form.email}
+                   onChange={update('email')} required />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="username">Username</label>
+            <input id="username" className="input" type="text" autoComplete="username" value={form.username}
+                   onChange={update('username')} minLength={3} maxLength={30} pattern="[A-Za-z0-9_.]+"
+                   title="Letters, numbers, _ and ." required />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="password">Password</label>
+            <input id="password" className="input" type="password" autoComplete="new-password" value={form.password}
+                   onChange={update('password')} minLength={8} maxLength={72} aria-describedby="password-hint"
+                   required />
+            <span className="field__hint" id="password-hint">At least 8 characters.</span>
+          </div>
+          <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={submitting}>
+            {submitting ? 'Creating account…' : 'Create account'}
+          </button>
+        </form>
+      </div>
+
+      <p className="link-row">
+        Already have an account? <Link to={asListener ? '/listener-login' : '/login'}>Log in</Link>
       </p>
-    </div>
+    </>
   );
 }
 
