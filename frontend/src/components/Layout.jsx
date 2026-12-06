@@ -1,11 +1,16 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { History, LifeBuoy } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import HelplinePicker from './HelplinePicker';
 import Logo from './Logo';
 
 // One bar, always visible: logo goes home, then Help, History (when logged in), and your account.
+// Pages that use the wide, two-column layout on desktop. The booking steps stay narrow and focused.
+const WIDE_PAGES = ['/', '/help', '/account', '/history'];
+
 export default function Layout() {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
 
   return (
     <div className="shell">
@@ -40,12 +45,15 @@ export default function Layout() {
         </nav>
       </header>
 
-      <main className="page" id="main">
+      <main className={`page${WIDE_PAGES.includes(pathname) ? ' page--wide' : ''}`} id="main">
         <Outlet />
       </main>
 
       <footer className="footer">
-        In crisis? Call <a href="tel:112">112</a> or Tele‑MANAS <a href="tel:14416">14416</a>
+        <span>
+          In crisis? Call <a href="tel:112">112</a> or Tele‑MANAS <a href="tel:14416">14416</a>
+        </span>
+        <HelplinePicker placement="up" />
       </footer>
     </div>
   );

@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
 import RoleSwitch from '../components/RoleSwitch';
 
-// role="listener" logs in through the listener endpoint, which refuses speaker accounts.
+// role="listener" logs in through the listener endpoint, which only accepts companion accounts.
 function Login({ role }) {
   const asListener = role === 'listener';
   const { login } = useAuth();
@@ -33,7 +33,7 @@ function Login({ role }) {
     <>
       <header className="page-head">
         <h1>Welcome back</h1>
-        <p>{asListener ? 'Log in to listen.' : 'Log in to your account.'}</p>
+        <p>{asListener ? 'Log in to listen.' : 'Log in to talk.'}</p>
       </header>
 
       <div className="card">

@@ -47,9 +47,14 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  const changePassword = useCallback(
+    (currentPassword, newPassword) => api.put('/api/auth/password', { currentPassword, newPassword }),
+    [],
+  );
+
   const value = useMemo(
-    () => ({ user, loading, login, signup, logout, updateProfile }),
-    [user, loading, login, signup, logout, updateProfile],
+    () => ({ user, loading, login, signup, logout, updateProfile, changePassword }),
+    [user, loading, login, signup, logout, updateProfile, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -51,6 +51,7 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --page-width: 520px;
+  --wide-width: 1040px;
 }
 
 @supports (corner-shape: squircle) {

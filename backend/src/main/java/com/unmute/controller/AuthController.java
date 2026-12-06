@@ -1,5 +1,6 @@
 package com.unmute.controller;
 
+import com.unmute.dto.AuthDtos.ChangePasswordRequest;
 import com.unmute.dto.AuthDtos.ErrorResponse;
 import com.unmute.dto.AuthDtos.LoginRequest;
 import com.unmute.dto.AuthDtos.SignupRequest;
@@ -102,6 +103,25 @@ public class AuthController {
         return ResponseEntity.ok(UserResponse.from(userRepository.save(user)));
     }
 
+    /** Changes the logged-in user's password. The current password must be given again. */
+    @PutMapping("/password")
+    public ResponseEntity<?> changePassword(@Valid @RequestBody ChangePasswordRequest body,
+                                            Authentication authentication) {
+        User user = userRepository.findByUsername(authentication.getName()).orElse(null);
+        if (user == null) {
+            return error(HttpStatus.UNAUTHORIZED, "Not logged in");
+        }
+        if (!passwordEncoder.matches(body.currentPassword(), user.getPassword())) {
+            return error(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+        }
+        if (passwordEncoder.matches(body.newPassword(), user.getPassword())) {
+            return error(HttpStatus.BAD_REQUEST, "New password must be different from the current one");
+        }
+        user.setPassword(passwordEncoder.encode(body.newPassword()));
+        userRepository.save(user);
+        return ResponseEntity.noContent().build();
+    }
+
     private ResponseEntity<?> register(SignupRequest request, String role) {
         String email = request.email().trim();
         String username = request.username().trim();
@@ -134,7 +154,7 @@ public class AuthController {
 
         User user = userRepository.findByUsername(authentication.getName()).orElseThrow();
         if (requiredRole != null && !requiredRole.equals(user.getRole())) {
-            return error(HttpStatus.FORBIDDEN, "This account is not a listener account");
+            return error(HttpStatus.FORBIDDEN, "This isn't a companion account. Choose \"I want to talk\" to log in.");
         }
 
         // New session id on login, so a session id planted before login is useless.
