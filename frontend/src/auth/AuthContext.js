@@ -42,7 +42,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const updateProfile = useCallback(async (profile) => {
-    const me = await api.put('/api/auth/update-listener', profile);
+    const me = await api.put('/api/auth/me', profile);
     setUser(me);
     return me;
   }, []);
