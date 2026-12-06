@@ -1,53 +1,80 @@
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 
-function Signup() {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [success, setSuccess] = useState(false);
+const EMPTY = { name: '', email: '', username: '', password: '', confirmPassword: '' };
 
-  const handleSignup = async (e) => {
+// role="listener" creates a listener account; otherwise a speaker account.
+function Signup({ role }) {
+  const asListener = role === 'listener';
+  const { signup } = useAuth();
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState(EMPTY);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (password !== confirmPassword) {
-      alert("Passwords do not match");
+    setError('');
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match');
       return;
     }
-
+    setSubmitting(true);
     try {
-      const response = await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, username, password }),
+      const { name, email, username, password } = form;
+      await signup({ name: name.trim(), email: email.trim(), username: username.trim(), password },
+                   { asListener });
+      navigate(asListener ? '/listener-login' : '/login', {
+        state: { notice: 'Account created. You can log in now.' },
       });
-
-      if (response.ok) {
-        setSuccess(true);
-        setTimeout(() => {
-          window.location.href = '/login';
-        }, 2000);
-      } else {
-        const message = await response.text();
-        alert("Signup failed: " + message);
-      }
     } catch (err) {
-      alert("An error occurred: " + err.message);
+      setError(err.message);
+      setSubmitting(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: '400px', margin: '0 auto' }}>
-      <h2>Sign Up</h2>
-      {success && <p style={{ color: 'green' }}>Signup successful! Redirecting to login...</p>}
-      <form onSubmit={handleSignup}>
-        <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Full Name" required />
-        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" required />
-        <input type="text" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" required />
-        <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" required />
-        <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm Password" required />
-        <button type="submit">Sign Up</button>
+    <div className="card">
+      <h2>{asListener ? 'Become a listener' : 'Sign up'}</h2>
+      {error && <p className="error" role="alert">{error}</p>}
+      <form onSubmit={handleSubmit}>
+        <label>
+          Full name
+          <input type="text" autoComplete="name" value={form.name} onChange={update('name')}
+                 maxLength={100} required />
+        </label>
+        <label>
+          Email
+          <input type="email" autoComplete="email" value={form.email} onChange={update('email')} required />
+        </label>
+        <label>
+          Username
+          <input type="text" autoComplete="username" value={form.username} onChange={update('username')}
+                 minLength={3} maxLength={30} pattern="[A-Za-z0-9_.]+"
+                 title="Letters, numbers, _ and ." required />
+        </label>
+        <label>
+          Password
+          <input type="password" autoComplete="new-password" value={form.password}
+                 onChange={update('password')} minLength={8} maxLength={72} required />
+        </label>
+        <label>
+          Confirm password
+          <input type="password" autoComplete="new-password" value={form.confirmPassword}
+                 onChange={update('confirmPassword')} required />
+        </label>
+        <button type="submit" disabled={submitting}>
+          {submitting ? 'Creating account…' : 'Sign up'}
+        </button>
       </form>
+      <p className="muted">
+        Already have an account?{' '}
+        <Link to={asListener ? '/listener-login' : '/login'}>Log in</Link>
+      </p>
     </div>
   );
 }

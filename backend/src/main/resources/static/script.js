@@ -1,3 +1,40 @@
+// --- API helper -------------------------------------------------------------
+// Login is a server session (HttpOnly cookie). Requests that change something must
+// echo the XSRF-TOKEN cookie in the X-XSRF-TOKEN header (CSRF protection).
+function readCookie(name) {
+  const match = document.cookie.split('; ').find(c => c.startsWith(name + '='));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+async function apiFetch(path, { method = 'GET', body } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (method !== 'GET') {
+    if (!readCookie('XSRF-TOKEN')) await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+    headers['X-XSRF-TOKEN'] = readCookie('XSRF-TOKEN');
+  }
+  const res = await fetch(path, {
+    method, headers, credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.message || 'Request failed (' + res.status + ')');
+  return data;
+}
+
+// Keeps the cached user (never includes a password) in step with the server session.
+async function refreshCurrentUser() {
+  try {
+    const me = await apiFetch('/api/auth/me');
+    localStorage.setItem('unmute_currentUser', JSON.stringify({ ...me, isLoggedIn: true }));
+    return me;
+  } catch {
+    localStorage.removeItem('unmute_currentUser');
+    localStorage.removeItem('unmute_listener');
+    return null;
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const hasSeenIntro = localStorage.getItem('hasSeenIntro') === 'true';
   const returningFromPayment = sessionStorage.getItem('returningFromPayment') === 'true';
@@ -13,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   updatePanelItems();
+  refreshCurrentUser().then(updatePanelItems);
   attachPanelClose();
   attachDropdownAnimations();
   attachPageHandlers();
@@ -44,6 +82,7 @@ function togglePanel() {
 
 function updatePanelItems() {
   const panel = document.getElementById('settingsPanel');
+  if (!panel) return;
   const currentUser = JSON.parse(localStorage.getItem('unmute_currentUser') || 'null');
   const isLoggedIn = currentUser?.isLoggedIn;
 
@@ -82,7 +121,12 @@ function updatePanelItems() {
   panel.querySelector('.panel-header')?.insertAdjacentHTML('afterend', content);
 }
 
-function logout() {
+async function logout() {
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } catch (err) {
+    console.warn('Logout request failed', err);
+  }
   localStorage.removeItem('unmute_currentUser');
   localStorage.removeItem('unmute_listener');
   updatePanelItems();
@@ -131,13 +175,7 @@ function attachPageHandlers() {
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
       try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
-        if (!res.ok) throw new Error(await res.text());
-        const user = await res.json();
+        const user = await apiFetch('/api/auth/login', { method: 'POST', body: { username, password } });
         localStorage.setItem('unmute_currentUser', JSON.stringify({ ...user, isLoggedIn: true }));
         window.location.href = '/';
       } catch (err) {
@@ -161,12 +199,7 @@ function attachPageHandlers() {
       if (password !== confirmPassword) return alert("Passwords do not match");
 
       try {
-        const res = await fetch('/api/auth/signup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, username, password })
-        });
-        if (!res.ok) throw new Error(await res.text());
+        await apiFetch('/api/auth/signup', { method: 'POST', body: { name, email, username, password } });
         document.getElementById('successMessage').style.display = 'block';
         this.reset();
         setTimeout(() => (window.location.href = '/login'), 2000);
@@ -183,14 +216,9 @@ function attachPageHandlers() {
       const password = document.getElementById('password').value;
 
       try {
-        const res = await fetch('/api/auth/listener-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
-        if (!res.ok) throw new Error(await res.text());
-        const user = await res.json();
+        const user = await apiFetch('/api/auth/listener-login', { method: 'POST', body: { username, password } });
         localStorage.setItem('unmute_listener', JSON.stringify(user));
+        localStorage.setItem('unmute_currentUser', JSON.stringify({ ...user, isLoggedIn: true }));
         window.location.href = '/connect-session';
       } catch (err) {
         const errorBox = document.getElementById("loginError");
@@ -211,12 +239,7 @@ function attachPageHandlers() {
       const password = document.getElementById('password').value;
 
       try {
-        const res = await fetch('/api/auth/listener-signup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, username, password })
-        });
-        if (!res.ok) throw new Error(await res.text());
+        await apiFetch('/api/auth/listener-signup', { method: 'POST', body: { name, email, username, password } });
         document.getElementById('successMessage').style.display = 'block';
         setTimeout(() => (window.location.href = '/listener-login'), 2000);
       } catch (err) {
@@ -226,26 +249,28 @@ function attachPageHandlers() {
   }
 
   else if (path.includes('/account-settings-listener')) {
-    const user = JSON.parse(localStorage.getItem('unmute_listener') || 'null');
-    if (user) {
-      document.getElementById('name').value = user.name || '';
-      document.getElementById('email').value = user.email || '';
-    }
+    apiFetch('/api/auth/me')
+      .then(me => {
+        if (me.role !== 'listener') throw new Error('not a listener');
+        document.getElementById('name').value = me.name || '';
+        document.getElementById('email').value = me.email || '';
+      })
+      .catch(() => (window.location.href = '/listener-login'));
 
     document.getElementById('settingsForm')?.addEventListener('submit', async function (e) {
       e.preventDefault();
       const name = document.getElementById('name').value.trim();
       const email = document.getElementById('email').value.trim();
 
-      const res = await fetch('/api/auth/update-listener', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: user.username, name, email })
-      });
-      if (res.ok) {
-        localStorage.setItem("unmute_listener", JSON.stringify({ ...user, name, email }));
-        document.getElementById("statusMsg").style.display = "block";
+      const statusMsg = document.getElementById("statusMsg");
+      try {
+        const me = await apiFetch('/api/auth/update-listener', { method: 'PUT', body: { name, email } });
+        localStorage.setItem("unmute_listener", JSON.stringify(me));
+        statusMsg.textContent = "Updated successfully";
+      } catch (err) {
+        statusMsg.textContent = err.message;
       }
+      statusMsg.style.display = "block";
     });
   }
 
