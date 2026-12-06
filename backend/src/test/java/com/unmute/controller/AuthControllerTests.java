@@ -139,7 +139,7 @@ class AuthControllerTests {
         mvc.perform(post("/api/auth/listener-login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"alice\",\"password\":\"correct-horse\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("This account is not a listener account"));
+                .andExpect(jsonPath("$.message").value("This isn't a companion account. Choose \"I want to talk\" to log in."));
     }
 
     @Test
@@ -190,6 +190,35 @@ class AuthControllerTests {
         mvc.perform(post("/api/auth/logout").session(session).with(csrf()))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void changePasswordNeedsTheCurrentOne() throws Exception {
+        signup("/api/auth/signup", "alice", "alice@example.test");
+        MockHttpSession session = login("/api/auth/login", "alice");
+
+        mvc.perform(put("/api/auth/password").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"wrong-one\",\"newPassword\":\"battery-staple\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Current password is incorrect"));
+
+        mvc.perform(put("/api/auth/password").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"correct-horse\",\"newPassword\":\"short\"}"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(put("/api/auth/password").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"correct-horse\",\"newPassword\":\"battery-staple\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(passwordEncoder.matches("battery-staple",
+                userRepository.findByUsername("alice").orElseThrow().getPassword())).isTrue();
+    }
+
+    @Test
+    void changePasswordNeedsLogin() throws Exception {
+        mvc.perform(put("/api/auth/password").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"a\",\"newPassword\":\"battery-staple\"}"))
                 .andExpect(status().isUnauthorized());
     }
 }

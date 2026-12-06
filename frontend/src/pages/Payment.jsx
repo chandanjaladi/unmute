@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CircleDollarSign, CreditCard, Wallet } from 'lucide-react';
+import { ArrowLeft, CircleDollarSign, CreditCard, HeartHandshake, Wallet } from 'lucide-react';
 import Stepper from '../components/Stepper';
 import { useSession } from '../session/SessionContext';
-import { BASE_PRICE, SERVICE_FEE, formatPrice } from '../session/options';
+import { FREE_MINUTES, formatPrice, sessionPrice } from '../session/options';
 
 const METHODS = [
   { id: 'card', label: 'Card', Icon: CreditCard },
@@ -35,7 +35,7 @@ function Payment() {
           <div className="summary__row"><span>Language</span><strong>{session.language}</strong></div>
           <div className="summary__row"><span>Duration</span><strong>{session.duration} min</strong></div>
           <div className="summary__row summary__row--total">
-            <span>Total</span><strong>{formatPrice(BASE_PRICE + SERVICE_FEE)}</strong>
+            <span>Total</span><strong>{formatPrice(sessionPrice(session.duration))}</strong>
           </div>
         </div>
 
@@ -51,6 +51,11 @@ function Payment() {
             ))}
           </div>
         </div>
+
+        <p className="reassure">
+          <HeartHandshake size={18} aria-hidden="true" />
+          Not the right fit? End within the first {FREE_MINUTES} minutes and you won't be charged.
+        </p>
 
         <button type="button" className="btn btn--primary btn--lg btn--block" onClick={handleConfirm}>
           Confirm
