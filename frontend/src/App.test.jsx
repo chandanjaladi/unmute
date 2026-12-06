@@ -27,7 +27,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.setItem('hasSeenIntro', 'true'); // skip the 4-second intro animation
   document.cookie = 'XSRF-TOKEN=test-token';
-  global.fetch = jest.fn();
+  global.fetch = vi.fn();
   mockApi();
 });
 
