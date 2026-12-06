@@ -10,6 +10,8 @@ import AccountSettings from './pages/AccountSettings';
 import Help from './pages/Help';
 import History from './pages/History';
 import Home from './pages/Home';
+import Listen from './pages/Listen';
+import ListenSession from './pages/ListenSession';
 import Login from './pages/Login';
 import NotFound from './pages/NotFound';
 import Payment from './pages/Payment';
@@ -55,6 +57,10 @@ function App({ showIntro = true }) {
                 <Route path="/listener-signup" element={<Signup role="listener" />} />
                 <Route path="/account" element={<RequireAuth><AccountSettings /></RequireAuth>} />
                 <Route path="/history" element={<RequireAuth><History /></RequireAuth>} />
+
+                {/* Companions */}
+                <Route path="/listen" element={<RequireAuth><Listen /></RequireAuth>} />
+                <Route path="/listen/session/:id" element={<RequireAuth><ListenSession /></RequireAuth>} />
 
                 <Route path="/help" element={<Help />} />
 

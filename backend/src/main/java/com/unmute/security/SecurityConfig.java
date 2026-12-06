@@ -68,6 +68,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(antMatcher("/h2-console/**")).permitAll()
                         .requestMatchers(antMatchers(PUBLIC_API)).permitAll()
+                        .requestMatchers(antMatcher("/api/listener/**")).hasRole("LISTENER")
                         .requestMatchers(antMatcher("/api/**")).authenticated()
                         .anyRequest().permitAll())
                 // API clients get a 401, not a redirect to a login page.

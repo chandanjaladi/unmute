@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Clock, HeartHandshake, ShieldCheck } from 'lucide-react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { ArrowRight, Clock, HeartHandshake, ShieldCheck, X } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
 import LanguagePicker from '../components/LanguagePicker';
 import { useSession } from '../session/SessionContext';
-import { DURATIONS, FREE_MINUTES } from '../session/options';
+import { DURATIONS, FREE_PERCENT } from '../session/options';
 
 const MIN = DURATIONS[0];
 const MAX = DURATIONS[DURATIONS.length - 1];
@@ -11,12 +12,13 @@ const STEP = DURATIONS[1] - DURATIONS[0];
 
 const PROMISES = [
   { Icon: ShieldCheck, title: 'Stay anonymous', text: 'Share a name only if you want to.' },
-  { Icon: HeartHandshake, title: 'Change your mind', text: `End in the first ${FREE_MINUTES} minutes and pay nothing.` },
+  { Icon: HeartHandshake, title: 'Change your mind', text: `Talk for less than ${FREE_PERCENT}% of your time and pay nothing.` },
   { Icon: Clock, title: 'Your pace', text: 'Talk 5 to 60 minutes, and add more time whenever you need it.' },
 ];
 
 function Home() {
-  const { session, choose } = useSession();
+  const { user } = useAuth();
+  const { session, choose, askFor } = useSession();
   const navigate = useNavigate();
   const [language, setLanguage] = useState(session.language);
   const [duration, setDuration] = useState(session.duration);
@@ -26,6 +28,9 @@ function Home() {
     choose(language, duration);
     navigate('/payment');
   };
+
+  // Companions have their own home: the Listen page.
+  if (user?.role === 'listener') return <Navigate to="/listen" replace />;
 
   const fill = `${((duration - MIN) / (MAX - MIN)) * 100}%`;
 
@@ -53,6 +58,19 @@ function Home() {
 
       <div className="split__main">
         <form className="card stack" onSubmit={handleSubmit}>
+          {session.companion && (
+            <div className="again" role="status">
+              <span className="avatar" aria-hidden="true">{session.companion.name.charAt(0)}</span>
+              <span className="again__text">
+                <strong>Talking with {session.companion.name} again</strong>
+                We'll ask {session.companion.name} first.
+              </span>
+              <button type="button" className="icon-btn" aria-label={`Don't ask for ${session.companion.name}`}
+                      onClick={() => askFor(null)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <fieldset className="field fieldset">
             <legend className="field__label legend">Language</legend>
             <LanguagePicker value={language} onChange={setLanguage} />

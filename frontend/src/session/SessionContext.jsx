@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { api } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
-import { DEFAULT_DURATION, DEFAULT_LANGUAGE, FREE_MINUTES, extensionPrice, findLanguage, sessionPrice } from './options';
+import { DEFAULT_DURATION, DEFAULT_LANGUAGE, findLanguage } from './options';
 
-// The session as it moves through the flow:
-//   Home (language, duration) -> Payment -> Join (optional name) -> Session (timer) -> Summary
-// Kept in sessionStorage so a refresh doesn't lose it, and so it's gone when the tab closes.
-// When you're logged in, the session is also recorded on the server, which is what History lists.
+// The booking as it moves through the flow:
+//   Home (language, duration) -> Payment -> Join (optional name) -> Session
+// Kept in sessionStorage so a refresh doesn't lose it. Once booked, the server holds the
+// session itself (waiting, live, ended); `recordId` points at it.
 
 const STORAGE_KEY = 'unmute_session';
 const LANGUAGE_KEY = 'unmute_language'; // remembered across visits
@@ -22,13 +21,11 @@ function lastLanguage() {
 
 const empty = () => ({
   language: lastLanguage(),
-  duration: DEFAULT_DURATION, // minutes, including time added later
+  duration: DEFAULT_DURATION, // minutes
+  companion: null, // { id, name } when asking for someone you've talked with before
   paid: false,
   displayName: '',
-  startedAt: null, // epoch ms once the session starts
-  recordId: null, // server id when logged in
-  amount: 0, // dollars
-  summary: null, // set when the session ends
+  recordId: null, // the server's session id once booked
 });
 
 function load() {
@@ -42,7 +39,6 @@ function load() {
 const SessionContext = createContext(null);
 
 export function SessionProvider({ children }) {
-  const { user } = useAuth();
   const [session, setSession] = useState(load);
 
   const update = useCallback((changes) => {
@@ -60,66 +56,27 @@ export function SessionProvider({ children }) {
       } catch {
         // Private mode: just don't remember it.
       }
-      update({ ...empty(), language, duration });
+      update({ language, duration, paid: false, recordId: null });
     },
     [update],
   );
 
+  // "Talk to them again": the next booking asks for this companion. null clears it.
+  const askFor = useCallback((companion) => update({ companion }), [update]);
+
   const start = useCallback(
     async (displayName) => {
-      let record = null;
-      if (user) {
-        record = await api.post('/api/sessions', {
-          language: session.language,
-          minutes: session.duration,
-          displayName,
-        });
-      }
-      update({
+      const record = await api.post('/api/sessions', {
+        language: session.language,
+        minutes: session.duration,
         displayName,
-        startedAt: record ? Date.parse(record.startedAt) : Date.now(),
-        recordId: record?.id ?? null,
-        amount: record ? record.amountCents / 100 : sessionPrice(session.duration),
+        companionId: session.companion?.id ?? null,
       });
+      update({ displayName, recordId: record.id });
+      return record;
     },
-    [user, session.language, session.duration, update],
+    [session.language, session.duration, session.companion, update],
   );
-
-  const extend = useCallback(
-    async (minutes) => {
-      if (session.recordId) {
-        const record = await api.post(`/api/sessions/${session.recordId}/extend`, { minutes });
-        update({ duration: record.minutes, amount: record.amountCents / 100 });
-      } else {
-        update({ duration: session.duration + minutes, amount: session.amount + extensionPrice(minutes) });
-      }
-    },
-    [session.recordId, session.duration, session.amount, update],
-  );
-
-  const end = useCallback(async () => {
-    const endedAt = Math.min(Date.now(), session.startedAt + session.duration * 60_000);
-    let summary = {
-      minutes: Math.max(0, Math.round((endedAt - session.startedAt) / 60_000)),
-      refunded: endedAt - session.startedAt < FREE_MINUTES * 60_000,
-      amount: session.amount,
-      saved: false,
-    };
-    if (session.recordId) {
-      try {
-        const record = await api.post(`/api/sessions/${session.recordId}/end`);
-        summary = {
-          minutes: Math.max(0, Math.round((Date.parse(record.endedAt) - Date.parse(record.startedAt)) / 60_000)),
-          refunded: record.refunded,
-          amount: record.amountCents / 100,
-          saved: true,
-        };
-      } catch {
-        // The summary still shows; the server will treat the session as over once its time is up.
-      }
-    }
-    update({ summary });
-  }, [session.startedAt, session.duration, session.amount, session.recordId, update]);
 
   const finish = useCallback(() => {
     sessionStorage.removeItem(STORAGE_KEY);
@@ -127,8 +84,8 @@ export function SessionProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ session, choose, markPaid: () => update({ paid: true }), start, extend, end, finish }),
-    [session, choose, update, start, extend, end, finish],
+    () => ({ session, choose, askFor, markPaid: () => update({ paid: true }), start, finish }),
+    [session, choose, askFor, update, start, finish],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

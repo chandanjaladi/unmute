@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 
@@ -59,46 +59,64 @@ test('top bar offers Help and Log in when logged out', async () => {
   expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
 });
 
-test('a speaker goes from choose to confirm to join to the session', async () => {
-  renderAt('/');
-  await userEvent.click(await screen.findByRole('radio', { name: 'Hindi' }));
-  fireEvent.change(screen.getByLabelText(/How long/), { target: { value: '10' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+const lena = { id: 3, name: 'Lena Das', email: 'lena@example.test', username: 'lena', role: 'listener' };
 
-  // Confirm shows what was picked.
-  expect(await screen.findByRole('heading', { name: 'Confirm your session' })).toBeInTheDocument();
-  expect(screen.getByText('Hindi')).toBeInTheDocument();
-  expect(screen.getByText('10 min')).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-
-  expect(await screen.findByRole('heading', { name: 'What should we call you?' })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
-
-  expect(await screen.findByRole('timer')).toHaveTextContent(/^(10:00|9:59)$/);
-  expect(screen.getByText(/Anonymous · Hindi/)).toBeInTheDocument();
-
-  // Ending asks first, and inside the first 5 minutes it's free.
-  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Keep talking' }));
-  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
-  await userEvent.click(screen.getByRole('button', { name: 'End now' }));
-
-  expect(await screen.findByRole('heading', { name: 'Thank you for talking' })).toBeInTheDocument();
-  expect(screen.getByText(/so this one is free/)).toBeInTheDocument();
-  expect(fetch.mock.calls.some(([url]) => url.startsWith('/api/sessions'))).toBe(false);
-  await userEvent.click(screen.getByRole('button', { name: 'Back home' }));
-  expect(await screen.findByRole('heading', { name: 'Say it out loud.' })).toBeInTheDocument();
-});
-
-async function bookAndReachJoin(language = 'Hindi') {
+async function bookAndReachJoin(language = 'Hindi', minutes) {
   renderAt('/');
   await userEvent.click(await screen.findByRole('radio', { name: language }));
+  if (minutes) fireEvent.change(screen.getByLabelText(/How long/), { target: { value: String(minutes) } });
   await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
   await screen.findByRole('heading', { name: 'What should we call you?' });
 }
 
+// A tiny stand-in for the server's session 7. Tests change `state` to play the companion's part.
+function fakeSession(overrides = {}) {
+  const now = () => new Date().toISOString();
+  const state = {
+    id: 7, status: 'waiting', role: 'talker', language: 'Hindi', minutes: 30, bookedMinutes: 30,
+    displayName: null, requestedAt: now(), connectedAt: null, endedAt: null, endedBy: null,
+    amountCents: 644, refunded: false, freeSeconds: 270, companion: null, requestedCompanion: null,
+    requestDeclined: false, pendingExtension: null, lastExtension: null, ...overrides,
+  };
+  const posts = {};
+  const reply = (status = 200) => jsonResponse(status, { ...state, serverNow: now() });
+  const record = (name, handler) => (options) => {
+    posts[name] = options.body ? JSON.parse(options.body) : true;
+    handler?.(posts[name]);
+    return reply();
+  };
+  const routes = {
+    '/api/auth/me': () => jsonResponse(200, alice),
+    '/api/sessions': (options) => {
+      posts.start = JSON.parse(options.body);
+      return reply(201);
+    },
+    '/api/sessions/7': () => reply(),
+    '/api/sessions/7/anyone': record('anyone', () => Object.assign(state, { requestedCompanion: null, requestDeclined: false })),
+    '/api/sessions/7/extend': record('extend', ({ minutes }) => { state.pendingExtension = minutes; }),
+    '/api/sessions/7/end': record('end', () => {
+      Object.assign(state, state.status === 'waiting'
+        ? { status: 'cancelled', refunded: true, endedAt: now() }
+        : { status: 'ended', endedBy: 'talker', refunded: true, endedAt: now() });
+    }),
+  };
+  return { state, posts, routes };
+}
+
+const joinsLena = (state) =>
+  Object.assign(state, { status: 'active', connectedAt: new Date().toISOString(), companion: { id: 3, name: 'Lena', online: true } });
+
+test('logged-out talkers are asked to log in before joining', async () => {
+  await bookAndReachJoin();
+  expect(within(screen.getByRole('main')).getByRole('link', { name: 'Log in' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/signup');
+  expect(screen.queryByRole('button', { name: 'Join session' })).not.toBeInTheDocument();
+});
+
 test('the name you share may only contain letters', async () => {
+  const server = fakeSession();
+  mockApi(server.routes);
   await bookAndReachJoin();
   const input = screen.getByLabelText('Your name');
 
@@ -106,12 +124,189 @@ test('the name you share may only contain letters', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
   expect(input).toHaveAttribute('aria-invalid', 'true');
   expect(screen.getByText(/Use letters only/)).toBeInTheDocument();
-  expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+  expect(server.posts.start).toBeUndefined();
 
   await userEvent.clear(input);
   await userEvent.type(input, '  Asha   Rao ');
   await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
-  expect(await screen.findByText(/As Asha Rao · Hindi/)).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Finding a companion…' })).toBeInTheDocument();
+  expect(server.posts.start).toEqual({ language: 'Hindi', minutes: 30, displayName: 'Asha Rao', companionId: null });
+});
+
+test('a session waits for a companion, and more time waits for their yes', async () => {
+  const server = fakeSession();
+  mockApi(server.routes);
+  await bookAndReachJoin();
+  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+
+  // Waiting: no clock running yet, and cancelling is free.
+  expect(await screen.findByRole('heading', { name: 'Finding a companion…' })).toBeInTheDocument();
+  expect(screen.getByText(/Cancelling now is free/)).toBeInTheDocument();
+
+  // Lena accepts: the timer starts.
+  joinsLena(server.state);
+  expect(await screen.findByRole('heading', { name: "You're in session" })).toBeInTheDocument();
+  expect(screen.getByText('With Lena · Hindi')).toBeInTheDocument();
+  expect(screen.getByRole('timer')).toHaveTextContent(/^(30:00|29:59)$/);
+  expect(screen.getByText(/End in the next/)).toHaveTextContent(/4:(30|29)/);
+
+  // Asking for more time doesn't add it yet.
+  await userEvent.click(screen.getByRole('button', { name: 'Add time' }));
+  expect(screen.getByText(/only charged if they say yes/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /\+10 min/ }));
+  expect(await screen.findByText(/Waiting for Lena to accept/)).toHaveTextContent('+10 min');
+  expect(screen.getByRole('timer')).toHaveTextContent(/^(30:00|29:59|29:58)$/);
+  expect(screen.queryByRole('button', { name: 'Add time' })).not.toBeInTheDocument();
+
+  // Lena says yes.
+  Object.assign(server.state, { minutes: 40, pendingExtension: null, lastExtension: { minutes: 10, accepted: true } });
+  expect(await screen.findByText('Lena said yes. 10 minutes added.')).toBeInTheDocument();
+  expect(screen.getByRole('timer')).toHaveTextContent(/^(40:00|39:59|39:58)$/);
+
+  // Ending early: free, and you can ask for Lena next time.
+  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+  await userEvent.click(screen.getByRole('button', { name: 'End now' }));
+  expect(await screen.findByRole('heading', { name: 'Thank you for talking' })).toBeInTheDocument();
+  expect(screen.getByText(/less than 15% of the 30 minutes you booked/)).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Talk to Lena again' }));
+  expect(await screen.findByText('Talking with Lena again')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(await screen.findByText('Lena')).toBeInTheDocument(); // on the Confirm summary
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  Object.assign(server.state, { status: 'waiting', requestedCompanion: { id: 3, name: 'Lena', online: true } });
+  await userEvent.click(await screen.findByRole('button', { name: 'Join session' }));
+  expect(await screen.findByRole('heading', { name: 'Asking Lena…' })).toBeInTheDocument();
+  expect(server.posts.start.companionId).toBe(3);
+});
+
+test('a declined time request is explained', async () => {
+  const server = fakeSession();
+  joinsLena(server.state);
+  mockApi(server.routes);
+  await bookAndReachJoin();
+  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Add time' }));
+  await userEvent.click(screen.getByRole('button', { name: /\+5 min/ }));
+  await screen.findByText(/Waiting for Lena to accept/);
+
+  Object.assign(server.state, { pendingExtension: null, lastExtension: { minutes: 5, accepted: false } });
+  expect(await screen.findByText(/Lena can’t stay longer this time/)).toBeInTheDocument();
+  expect(screen.getByRole('timer')).toHaveTextContent(/^(30:00|29:59|29:58)$/);
+});
+
+test('if the companion you asked for says no, anyone can take it, or you cancel for free', async () => {
+  const server = fakeSession({ requestedCompanion: { id: 3, name: 'Lena', online: true }, requestDeclined: true });
+  mockApi(server.routes);
+  await bookAndReachJoin();
+  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+
+  expect(await screen.findByText('Lena can’t take this one right now.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Anyone is fine' }));
+  expect(await screen.findByRole('heading', { name: 'Finding a companion…' })).toBeInTheDocument();
+  expect(server.posts.anyone).toBe(true);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('heading', { name: 'Session cancelled' })).toBeInTheDocument();
+  expect(screen.getByText(/nothing was charged/)).toBeInTheDocument();
+});
+
+test('history lists past sessions and offers to talk to the same companion again', async () => {
+  const start = Date.now() - 60 * 60_000;
+  mockApi({
+    '/api/auth/me': () => jsonResponse(200, alice),
+    '/api/sessions': () => jsonResponse(200, [{
+      id: 7, status: 'ended', role: 'talker', language: 'Tamil', minutes: 30, bookedMinutes: 30,
+      requestedAt: new Date(start).toISOString(), connectedAt: new Date(start).toISOString(),
+      endedAt: new Date(start + 12 * 60_000).toISOString(), amountCents: 644, refunded: false,
+      companion: { id: 3, name: 'Lena', online: true },
+    }]),
+  });
+  renderAt('/history');
+  expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+  expect(screen.getByText(/with Lena/)).toBeInTheDocument();
+  expect(screen.getByText('12 of 30 min')).toBeInTheDocument();
+  expect(screen.getByText('$6.44')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: /Talk to Lena again/ }));
+  expect(await screen.findByText('Talking with Lena again')).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: 'Tamil' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('history has a friendly empty state', async () => {
+  mockApi({ '/api/auth/me': () => jsonResponse(200, alice), '/api/sessions': () => jsonResponse(200, []) });
+  renderAt('/history');
+  expect(await screen.findByRole('heading', { name: 'No sessions yet' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Start a session' })).toHaveAttribute('href', '/');
+});
+
+describe('companions', () => {
+  function listenerApi(dashboard, extra = {}) {
+    mockApi({ '/api/auth/me': () => jsonResponse(200, lena), '/api/listener/dashboard': () => jsonResponse(200, dashboard), ...extra });
+  }
+
+  test('home takes companions to the Listen page', async () => {
+    listenerApi({ available: false, languages: [], activeSessionId: null, requests: [] });
+    renderAt('/');
+    expect(await screen.findByRole('heading', { name: 'Listen' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Listen' })).toBeInTheDocument();
+  });
+
+  test('going available sends the chosen languages', async () => {
+    let sent;
+    listenerApi({ available: false, languages: [], activeSessionId: null, requests: [] }, {
+      '/api/listener/availability': (options) => {
+        sent = JSON.parse(options.body);
+        return jsonResponse(200, { available: true, languages: sent.languages });
+      },
+    });
+    renderAt('/listen');
+    expect(await screen.findByRole('heading', { name: "You're away" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Telugu' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Hindi' }));
+    expect(sent).toBeUndefined(); // nothing is sent while away
+
+    await userEvent.click(screen.getByRole('switch', { name: /Away/ }));
+    expect(sent).toEqual({ available: true, languages: ['Telugu', 'Hindi'] });
+  });
+
+  test('a companion accepts a request and answers a request for more time', async () => {
+    const now = new Date().toISOString();
+    let live = {
+      id: 9, status: 'active', role: 'companion', language: 'Telugu', minutes: 30, bookedMinutes: 30,
+      displayName: 'Asha', requestedAt: now, connectedAt: now, endedAt: null, freeSeconds: 270,
+      pendingExtension: 10, lastExtension: null, serverNow: now,
+    };
+    let decision;
+    listenerApi(
+      {
+        available: true, languages: ['Telugu'], activeSessionId: null,
+        requests: [{ id: 9, language: 'Telugu', minutes: 30, displayName: 'Asha', requestedAt: now, direct: true }],
+      },
+      {
+        '/api/listener/requests/9/accept': () => jsonResponse(200, live),
+        '/api/sessions/9': () => jsonResponse(200, live),
+        '/api/sessions/9/extension': (options) => {
+          decision = JSON.parse(options.body);
+          live = { ...live, minutes: 40, pendingExtension: null };
+          return jsonResponse(200, live);
+        },
+      },
+    );
+    renderAt('/listen');
+    expect(await screen.findByRole('heading', { name: '1 person is waiting' })).toBeInTheDocument();
+    expect(screen.getByText('Asked for you again')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Accept Asha' }));
+    expect(await screen.findByRole('heading', { name: "You're listening" })).toBeInTheDocument();
+    const ask = screen.getByRole('alertdialog', { name: 'Request for more time' });
+    expect(ask).toHaveTextContent('Asha would like 10 more minutes.');
+
+    await userEvent.click(within(ask).getByRole('button', { name: 'Add 10 min' }));
+    expect(decision).toEqual({ accept: true });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('timer')).toHaveTextContent(/^(40:00|39:59|39:58)$/);
+  });
 });
 
 test('more languages can be searched, in English or in their own script', async () => {
@@ -128,54 +323,6 @@ test('more languages can be searched, in English or in their own script', async 
   expect(screen.getByRole('radio', { name: 'Bengali' })).toHaveAttribute('aria-checked', 'true');
   await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(await screen.findByText('Bengali')).toBeInTheDocument();
-});
-
-test('a logged-in session is recorded, can be extended, and shows up in history', async () => {
-  const record = {
-    id: 7, language: 'Hindi', minutes: 30, displayName: null, startedAt: new Date().toISOString(),
-    endedAt: null, amountCents: 644, refunded: false, active: true,
-  };
-  const calls = [];
-  mockApi({
-    '/api/auth/me': () => jsonResponse(200, alice),
-    '/api/sessions': (options) => {
-      calls.push(options.method);
-      return options.method === 'POST'
-        ? jsonResponse(201, record)
-        : jsonResponse(200, [{ ...record, endedAt: new Date(Date.now() + 12 * 60_000).toISOString() }]);
-    },
-    '/api/sessions/7/extend': (options) => {
-      expect(JSON.parse(options.body)).toEqual({ minutes: 10 });
-      return jsonResponse(200, { ...record, minutes: 40, amountCents: 842 });
-    },
-    '/api/sessions/7/end': () =>
-      jsonResponse(200, { ...record, minutes: 40, amountCents: 842, endedAt: new Date().toISOString(), refunded: true }),
-  });
-
-  await bookAndReachJoin();
-  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
-  expect(await screen.findByRole('timer')).toHaveTextContent(/^(30:00|29:59)$/);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Add time' }));
-  await userEvent.click(screen.getByRole('button', { name: /\+10 min/ }));
-  expect(await screen.findByRole('timer')).toHaveTextContent(/^(40:00|39:59)$/);
-
-  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
-  await userEvent.click(screen.getByRole('button', { name: 'End now' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'See history' }));
-
-  expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
-  expect(screen.getByText('1 session')).toBeInTheDocument();
-  expect(screen.getByText(/12 of 30 min · anonymous/)).toBeInTheDocument();
-  expect(screen.getByText('$6.44')).toBeInTheDocument();
-  expect(calls).toEqual(['POST', 'GET']);
-});
-
-test('history has a friendly empty state', async () => {
-  mockApi({ '/api/auth/me': () => jsonResponse(200, alice), '/api/sessions': () => jsonResponse(200, []) });
-  renderAt('/history');
-  expect(await screen.findByRole('heading', { name: 'No sessions yet' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Start a session' })).toHaveAttribute('href', '/');
 });
 
 test('skipping ahead in the flow sends you back to the start', async () => {

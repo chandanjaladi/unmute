@@ -56,8 +56,10 @@ export const DEFAULT_DURATION = 30;
 // Demo prices: there is no payment processing yet.
 export const BLOCK_PRICE = 0.99; // per 5 minutes
 export const SERVICE_FEE = 0.5; // once per session
-// End inside this many minutes and nothing is charged.
-export const FREE_MINUTES = 5;
+// Talk for less than this share of the time you booked and nothing is charged.
+export const FREE_PERCENT = 15;
+/** Length of the free window in whole seconds (30 min booked gives 270 s, so 4:30). */
+export const freeSeconds = (bookedMinutes) => Math.floor((bookedMinutes * 60 * FREE_PERCENT) / 100);
 
 const blocks = (minutes) => Math.ceil(minutes / 5);
 export const sessionPrice = (minutes) => blocks(minutes) * BLOCK_PRICE + SERVICE_FEE;
@@ -65,6 +67,20 @@ export const extensionPrice = (minutes) => blocks(minutes) * BLOCK_PRICE;
 
 export const formatPrice = (amount) => `$${amount.toFixed(2)}`;
 export const formatCents = (cents) => formatPrice(cents / 100);
+
+/** 270 -> "4 min 30 s", 120 -> "2 min", 45 -> "45 s". */
+export function formatSpan(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  if (!m) return `${s} s`;
+  return s ? `${m} min ${s} s` : `${m} min`;
+}
+
+/** Countdown text: 270 -> "4:30". */
+export function formatClock(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  return `${m}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
 
 // Letters from any script, single spaces between words. Blank means anonymous.
 export const NAME_PATTERN = /^[\p{L}\p{M}]+( [\p{L}\p{M}]+)*$/u;

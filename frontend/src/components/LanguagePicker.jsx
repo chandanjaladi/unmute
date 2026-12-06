@@ -7,9 +7,9 @@ const matches = ({ name, native }, query) => {
   return !q || name.toLowerCase().includes(q) || native.toLowerCase().includes(q);
 };
 
-function Chip({ language, checked, onSelect }) {
+function Chip({ language, checked, role, onSelect }) {
   return (
-    <button type="button" role="radio" aria-checked={checked} aria-label={language.name} className="chip chip--lang"
+    <button type="button" role={role} aria-checked={checked} aria-label={language.name} className="chip chip--lang"
             onClick={() => onSelect(language.name)}>
       <span>{language.name}</span>
       {language.native !== language.name && (
@@ -20,8 +20,9 @@ function Chip({ language, checked, onSelect }) {
 }
 
 // Quick picks for the common languages, plus a searchable list of every language.
-// A language picked from the list joins the quick picks so the choice stays visible.
-export default function LanguagePicker({ value, onChange }) {
+// Single choice by default (value: a name). With `multiple`, value is an array of names and
+// each language toggles. Anything picked from the list joins the quick picks so it stays visible.
+export default function LanguagePicker({ value, onChange, multiple = false, label = 'Language' }) {
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState('');
   const searchRef = useRef(null);
@@ -30,20 +31,33 @@ export default function LanguagePicker({ value, onChange }) {
     if (showAll) searchRef.current?.focus();
   }, [showAll]);
 
-  const quick = POPULAR_LANGUAGES.includes(value) ? POPULAR_LANGUAGES : [...POPULAR_LANGUAGES.slice(0, 5), value];
+  const selected = multiple ? value : [value];
+  const isChecked = (name) => selected.includes(name);
+  const extra = selected.filter((name) => !POPULAR_LANGUAGES.includes(name));
+  const quick = multiple
+    ? [...POPULAR_LANGUAGES, ...extra]
+    : extra.length ? [...POPULAR_LANGUAGES.slice(0, 5), ...extra] : POPULAR_LANGUAGES;
   const results = LANGUAGES.filter((l) => matches(l, query));
+  const role = multiple ? 'checkbox' : 'radio';
 
-  const pick = (name) => {
-    onChange(name);
-    setShowAll(false);
-    setQuery('');
+  const toggle = (name) => {
+    if (!multiple) return onChange(name);
+    return onChange(isChecked(name) ? value.filter((n) => n !== name) : [...value, name]);
+  };
+
+  const pickFromList = (name) => {
+    toggle(name);
+    if (!multiple) {
+      setShowAll(false);
+      setQuery('');
+    }
   };
 
   return (
     <div className="langs">
-      <div className="chips" role="radiogroup" aria-label="Language">
+      <div className="chips" role={multiple ? 'group' : 'radiogroup'} aria-label={label}>
         {quick.map((name) => (
-          <Chip key={name} language={findLanguage(name)} checked={value === name} onSelect={onChange} />
+          <Chip key={name} language={findLanguage(name)} checked={isChecked(name)} role={role} onSelect={toggle} />
         ))}
       </div>
 
@@ -63,14 +77,14 @@ export default function LanguagePicker({ value, onChange }) {
                      // Enter picks the only match instead of submitting the form.
                      if (e.key === 'Enter') {
                        e.preventDefault();
-                       if (results.length === 1) pick(results[0].name);
+                       if (results.length === 1) pickFromList(results[0].name);
                      }
                    }} />
           </label>
-          <div className="langs__list" role="radiogroup" aria-label="All languages">
+          <div className="langs__list" role={multiple ? 'group' : 'radiogroup'} aria-label="All languages">
             {results.map((l) => (
-              <button key={l.name} type="button" role="radio" aria-checked={value === l.name}
-                      aria-label={l.name} className="langs__option" onClick={() => pick(l.name)}>
+              <button key={l.name} type="button" role={role} aria-checked={isChecked(l.name)}
+                      aria-label={l.name} className="langs__option" onClick={() => pickFromList(l.name)}>
                 <span>{l.name}</span>
                 <span className="chip__native" aria-hidden="true">{l.native !== l.name ? l.native : ''}</span>
               </button>

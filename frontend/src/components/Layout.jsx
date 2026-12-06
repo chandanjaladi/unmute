@@ -1,12 +1,12 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { History, LifeBuoy } from 'lucide-react';
+import { Headphones, History, LifeBuoy } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import HelplinePicker from './HelplinePicker';
 import Logo from './Logo';
 
 // One bar, always visible: logo goes home, then Help, History (when logged in), and your account.
 // Pages that use the wide, two-column layout on desktop. The booking steps stay narrow and focused.
-const WIDE_PAGES = ['/', '/help', '/account', '/history'];
+const WIDE_PAGES = ['/', '/help', '/account', '/history', '/listen'];
 
 export default function Layout() {
   const { user, loading } = useAuth();
@@ -23,6 +23,12 @@ export default function Layout() {
             <LifeBuoy size={18} aria-hidden="true" />
             <span className="nav-link__label">Help</span>
           </NavLink>
+          {user?.role === 'listener' && (
+            <NavLink to="/listen" className="nav-link">
+              <Headphones size={18} aria-hidden="true" />
+              <span className="nav-link__label">Listen</span>
+            </NavLink>
+          )}
           {user && (
             <NavLink to="/history" className="nav-link">
               <History size={18} aria-hidden="true" />
