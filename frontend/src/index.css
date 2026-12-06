@@ -1,7 +1,149 @@
+/* ==========================================================================
+   Unmute design tokens and base styles
+   Earth palette: oat and sand surfaces, bark text, moss for actions,
+   clay as the warm accent. Squircle corners where the browser supports them.
+   ========================================================================== */
+
+:root {
+  /* Surfaces */
+  --bg: #f4efe6; /* oat */
+  --surface: #fbf8f2; /* cream */
+  --surface-sunk: #ede5d8; /* sand */
+  --line: #e0d5c3;
+  --line-strong: #cbbda6;
+
+  /* Text */
+  --ink: #2e2a24; /* bark */
+  --ink-soft: #5c5348;
+  --ink-muted: #8a7f70;
+
+  /* Brand */
+  --moss: #56624a;
+  --moss-strong: #46513c;
+  --moss-tint: #e4e8da;
+  --clay: #b5683f;
+  --clay-tint: #f3e2d6;
+
+  /* Feedback */
+  --danger: #9c3f2b;
+  --danger-tint: #f5e1d8;
+  --success: #4d6a42;
+  --success-tint: #e3ecd9;
+
+  /* Shape. Squircle browsers get larger radii below, since corner-shape: squircle
+     needs more radius to look as soft as a plain rounded corner. */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-xl: 30px;
+  --r-pill: 999px;
+
+  /* Depth */
+  --shadow-sm: 0 1px 2px rgba(46, 42, 36, 0.06);
+  --shadow-md: 0 1px 2px rgba(46, 42, 36, 0.04), 0 8px 24px rgba(46, 42, 36, 0.07);
+  --shadow-lg: 0 2px 4px rgba(46, 42, 36, 0.04), 0 18px 48px rgba(46, 42, 36, 0.1);
+
+  /* Type */
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --page-width: 520px;
+}
+
+@supports (corner-shape: squircle) {
+  :root {
+    --r-sm: 16px;
+    --r-md: 22px;
+    --r-lg: 34px;
+    --r-xl: 46px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
-  background: #fff;
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--moss-strong);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--ink);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--clay) 55%, transparent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--clay-tint);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

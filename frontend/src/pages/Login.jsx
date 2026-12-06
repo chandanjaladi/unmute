@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import Alert from '../components/Alert';
+import RoleSwitch from '../components/RoleSwitch';
 
 // role="listener" logs in through the listener endpoint, which refuses speaker accounts.
 function Login({ role }) {
@@ -20,8 +22,7 @@ function Login({ role }) {
     setSubmitting(true);
     try {
       await login(username.trim(), password, { asListener });
-      const fallback = asListener ? '/account' : '/';
-      navigate(location.state?.from || fallback, { replace: true });
+      navigate(location.state?.from || (asListener ? '/account' : '/'), { replace: true });
     } catch (err) {
       setError(err.message);
       setSubmitting(false);
@@ -29,30 +30,37 @@ function Login({ role }) {
   };
 
   return (
-    <div className="card">
-      <h2>{asListener ? 'Listener login' : 'Log in'}</h2>
-      {location.state?.notice && <p className="notice">{location.state.notice}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <form onSubmit={handleSubmit}>
-        <label>
-          Username
-          <input type="text" autoComplete="username" value={username}
-                 onChange={(e) => setUsername(e.target.value)} required />
-        </label>
-        <label>
-          Password
-          <input type="password" autoComplete="current-password" value={password}
-                 onChange={(e) => setPassword(e.target.value)} required />
-        </label>
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Logging in…' : 'Log in'}
-        </button>
-      </form>
-      <p className="muted">
-        No account?{' '}
-        <Link to={asListener ? '/listener-signup' : '/signup'}>Sign up</Link>
+    <>
+      <header className="page-head">
+        <h1>Welcome back</h1>
+        <p>{asListener ? 'Log in to listen.' : 'Log in to your account.'}</p>
+      </header>
+
+      <div className="card">
+        <RoleSwitch mode="login" asListener={asListener} />
+        <form className="stack" onSubmit={handleSubmit}>
+          {location.state?.notice && <Alert tone="success">{location.state.notice}</Alert>}
+          {error && <Alert tone="error">{error}</Alert>}
+          <div className="field">
+            <label className="field__label" htmlFor="username">Username</label>
+            <input id="username" className="input" type="text" autoComplete="username" value={username}
+                   onChange={(e) => setUsername(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="password">Password</label>
+            <input id="password" className="input" type="password" autoComplete="current-password" value={password}
+                   onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+          <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={submitting}>
+            {submitting ? 'Logging in…' : 'Log in'}
+          </button>
+        </form>
+      </div>
+
+      <p className="link-row">
+        New here? <Link to={asListener ? '/listener-signup' : '/signup'}>Create an account</Link>
       </p>
-    </div>
+    </>
   );
 }
 

@@ -1,52 +1,63 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, CircleDollarSign, CreditCard, Wallet } from 'lucide-react';
+import Stepper from '../components/Stepper';
 import { useSession } from '../session/SessionContext';
 import { BASE_PRICE, SERVICE_FEE, formatPrice } from '../session/options';
 
 const METHODS = [
-  { id: 'card', label: 'Card', icon: 'fa-brands fa-cc-visa' },
-  { id: 'paypal', label: 'PayPal', icon: 'fa-brands fa-paypal' },
-  { id: 'wallet', label: 'Wallet', icon: 'fa-solid fa-wallet' },
+  { id: 'card', label: 'Card', Icon: CreditCard },
+  { id: 'paypal', label: 'PayPal', Icon: CircleDollarSign },
+  { id: 'wallet', label: 'Wallet', Icon: Wallet },
 ];
 
-// Demo checkout: no money moves. It shows what the speaker picked and continues the flow.
+// Step 2: confirm. A demo checkout: no money moves.
 function Payment() {
   const { session, markPaid } = useSession();
   const navigate = useNavigate();
   const [method, setMethod] = useState('card');
 
-  const handleCheckout = () => {
+  const handleConfirm = () => {
     markPaid();
     navigate('/speaker-entry');
   };
 
   return (
-    <div className="card wide">
-      <h1 className="page-title">payment</h1>
+    <>
+      <Link to="/" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Change</Link>
+      <Stepper current={2} />
+      <header className="page-head">
+        <h1>Confirm your session</h1>
+      </header>
 
-      <div className="payment-options" role="radiogroup" aria-label="Payment method">
-        {METHODS.map((m) => (
-          <button key={m.id} type="button" role="radio" aria-checked={method === m.id}
-                  className={`payment-option${method === m.id ? ' selected' : ''}`}
-                  onClick={() => setMethod(m.id)}>
-            <i className={m.icon} aria-hidden="true" />
-            <span>{m.label}</span>
-          </button>
-        ))}
+      <div className="card stack">
+        <div className="summary">
+          <div className="summary__row"><span>Language</span><strong>{session.language}</strong></div>
+          <div className="summary__row"><span>Duration</span><strong>{session.duration} min</strong></div>
+          <div className="summary__row summary__row--total">
+            <span>Total</span><strong>{formatPrice(BASE_PRICE + SERVICE_FEE)}</strong>
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="field__label" id="method-label">Pay with</span>
+          <div className="methods" role="radiogroup" aria-labelledby="method-label">
+            {METHODS.map(({ id, label, Icon }) => (
+              <button key={id} type="button" role="radio" aria-checked={method === id} className="method"
+                      onClick={() => setMethod(id)}>
+                <Icon size={22} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button type="button" className="btn btn--primary btn--lg btn--block" onClick={handleConfirm}>
+          Confirm
+        </button>
+        <p className="muted center">Demo checkout. No payment is taken.</p>
       </div>
-
-      <div className="details">
-        <h3>session details</h3>
-        <div className="detail-row"><span>Language</span><span>{session.language}</span></div>
-        <div className="detail-row"><span>Duration</span><span>{session.duration} mins</span></div>
-        <div className="detail-row"><span>Base price</span><span>{formatPrice(BASE_PRICE)}</span></div>
-        <div className="detail-row"><span>Service fee</span><span>{formatPrice(SERVICE_FEE)}</span></div>
-        <div className="detail-row total"><span>Total</span><span>{formatPrice(BASE_PRICE + SERVICE_FEE)}</span></div>
-      </div>
-
-      <button type="button" className="full" onClick={handleCheckout}>proceed to checkout</button>
-      <p className="muted">This is a demo. No payment is taken; checkout goes straight to your session.</p>
-    </div>
+    </>
   );
 }
 

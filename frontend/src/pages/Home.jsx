@@ -1,53 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { useSession } from '../session/SessionContext';
 import { DURATIONS, LANGUAGES } from '../session/options';
 
-const INTRO_KEY = 'hasSeenIntro';
-
-// The mic-unmute intro plays once per browser, and never for people who prefer reduced motion.
-function shouldPlayIntro() {
-  if (localStorage.getItem(INTRO_KEY) === 'true') return false;
-  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-}
-
-function Intro({ onDone }) {
-  const [stage, setStage] = useState(0); // 0: muted mic, 1: unmuted, 2: fading out
-
-  useEffect(() => {
-    const timers = [
-      setTimeout(() => setStage(1), 1500),
-      setTimeout(() => setStage(2), 3000),
-      setTimeout(onDone, 4000),
-    ];
-    return () => timers.forEach(clearTimeout);
-  }, [onDone]);
-
-  return (
-    <div className={`intro${stage === 2 ? ' fade-out' : ''}`} aria-hidden="true">
-      <h1>Unmute</h1>
-      <div className="mic-container">
-        <i className="fa-solid fa-microphone mic-icon" />
-        <i className={`fa-solid fa-microphone-slash mic-slash${stage >= 1 ? ' fade-out' : ''}`} />
-      </div>
-    </div>
-  );
-}
+const MIN = DURATIONS[0];
+const MAX = DURATIONS[DURATIONS.length - 1];
+const STEP = DURATIONS[1] - DURATIONS[0];
 
 function Home() {
   const { session, choose } = useSession();
   const navigate = useNavigate();
-  const [showIntro, setShowIntro] = useState(shouldPlayIntro);
   const [language, setLanguage] = useState(session.language);
   const [duration, setDuration] = useState(session.duration);
-
-  const finishIntro = useCallback(() => setShowIntro(false), []);
-
-  useEffect(() => {
-    localStorage.setItem(INTRO_KEY, 'true');
-  }, []);
-
-  if (showIntro) return <Intro onDone={finishIntro} />;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -55,25 +20,53 @@ function Home() {
     navigate('/payment');
   };
 
+  const fill = `${((duration - MIN) / (MAX - MIN)) * 100}%`;
+
   return (
-    <form className="create-session fade-in" onSubmit={handleSubmit}>
-      <h2 className="session-title">Create Session</h2>
-      <div className="dropdowns">
-        <label className="select-container">
-          language
-          <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
-        </label>
-        <label className="select-container">
-          duration
-          <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
-            {DURATIONS.map((d) => <option key={d} value={d}>{d} mins</option>)}
-          </select>
-        </label>
-      </div>
-      <button type="submit" className="unmute-btn pulse">Unmute</button>
-    </form>
+    <>
+      <header className="page-head">
+        <span className="eyebrow">Anonymous · Voice · Kind</span>
+        <h1>Say it out loud.</h1>
+        <p>Talk to a caring listener for as long as you need. No names, no judgement.</p>
+      </header>
+
+      <form className="card stack" onSubmit={handleSubmit}>
+        <fieldset className="field fieldset">
+          <legend className="field__label legend">Language</legend>
+          <div className="chips" role="radiogroup" aria-label="Language">
+            {LANGUAGES.map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={language === l} className="chip"
+                      onClick={() => setLanguage(l)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="field">
+          <label className="field__label" htmlFor="duration">
+            How long?
+            <span className="field__value" aria-hidden="true">{duration} min</span>
+          </label>
+          <input id="duration" className="range" type="range" min={MIN} max={MAX} step={STEP} value={duration}
+                 style={{ '--fill': fill }} aria-valuetext={`${duration} minutes`}
+                 onChange={(e) => setDuration(Number(e.target.value))} />
+          <div className="range__scale" aria-hidden="true">
+            <span>{MIN} min</span>
+            <span>{MAX} min</span>
+          </div>
+        </div>
+
+        <button type="submit" className="btn btn--primary btn--lg btn--block">
+          Continue
+          <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      </form>
+
+      <p className="link-row">
+        Here to listen instead? <Link to="/listener-signup">Become a listener</Link>
+      </p>
+    </>
   );
 }
 

@@ -1,7 +1,9 @@
+import { useCallback, useState } from 'react';
 import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import './App.css';
 import { AuthProvider } from './auth/AuthContext';
 import RequireAuth from './auth/RequireAuth';
+import Intro from './components/Intro';
 import Layout from './components/Layout';
 import { SessionProvider } from './session/SessionContext';
 import AccountSettings from './pages/AccountSettings';
@@ -27,36 +29,43 @@ const LEGACY_REDIRECTS = {
   '/account-settings-speaker': '/account',
 };
 
-function App() {
+// The intro plays on every full page load (not when moving between pages inside the app).
+function App({ showIntro = true }) {
+  const [introDone, setIntroDone] = useState(!showIntro);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
+
   return (
     <AuthProvider>
       <SessionProvider>
-        <Router>
-          <Routes>
-            <Route element={<Layout />}>
-              {/* Speaker flow: home -> payment -> speaker entry -> session */}
-              <Route path="/" element={<Home />} />
-              <Route path="/payment" element={<Payment />} />
-              <Route path="/speaker-entry" element={<SpeakerEntry />} />
-              <Route path="/session" element={<Session />} />
+        {!introDone && <Intro onDone={finishIntro} />}
+        <div inert={!introDone}>
+          <Router>
+            <Routes>
+              <Route element={<Layout />}>
+                {/* Speaker flow: choose -> confirm -> join -> session */}
+                <Route path="/" element={<Home />} />
+                <Route path="/payment" element={<Payment />} />
+                <Route path="/speaker-entry" element={<SpeakerEntry />} />
+                <Route path="/session" element={<Session />} />
 
-              {/* Accounts */}
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/listener-login" element={<Login role="listener" />} />
-              <Route path="/listener-signup" element={<Signup role="listener" />} />
-              <Route path="/account" element={<RequireAuth><AccountSettings /></RequireAuth>} />
-              <Route path="/history" element={<RequireAuth><History /></RequireAuth>} />
+                {/* Accounts */}
+                <Route path="/login" element={<Login />} />
+                <Route path="/signup" element={<Signup />} />
+                <Route path="/listener-login" element={<Login role="listener" />} />
+                <Route path="/listener-signup" element={<Signup role="listener" />} />
+                <Route path="/account" element={<RequireAuth><AccountSettings /></RequireAuth>} />
+                <Route path="/history" element={<RequireAuth><History /></RequireAuth>} />
 
-              <Route path="/help" element={<Help />} />
+                <Route path="/help" element={<Help />} />
 
-              {Object.entries(LEGACY_REDIRECTS).map(([from, to]) => (
-                <Route key={from} path={from} element={<Navigate to={to} replace />} />
-              ))}
-              <Route path="*" element={<NotFound />} />
-            </Route>
-          </Routes>
-        </Router>
+                {Object.entries(LEGACY_REDIRECTS).map(([from, to]) => (
+                  <Route key={from} path={from} element={<Navigate to={to} replace />} />
+                ))}
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </Router>
+        </div>
       </SessionProvider>
     </AuthProvider>
   );
