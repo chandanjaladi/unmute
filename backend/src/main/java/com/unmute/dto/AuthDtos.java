@@ -49,6 +49,14 @@ public final class AuthDtos {
             String email) {
     }
 
+    public record ChangePasswordRequest(
+            @NotBlank(message = "Enter your current password") String currentPassword,
+
+            @NotBlank(message = "Enter a new password")
+            @Size(min = 8, max = 72, message = "New password must be 8 to 72 characters")
+            String newPassword) {
+    }
+
     /** What the API returns for a user: never includes the password. */
     public record UserResponse(Long id, String name, String email, String username, String role) {
         public static UserResponse from(User user) {

@@ -1,22 +1,44 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Phone } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
+import Alert from '../components/Alert';
 import Stepper from '../components/Stepper';
 import { useSession } from '../session/SessionContext';
+import { NAME_PATTERN } from '../session/options';
 
-// Step 3: join. An optional name for the listener; blank stays anonymous.
+const tidy = (name) => name.trim().replace(/\s+/g, ' ');
+
+// Step 3: join. An optional name for the companion: letters only; blank stays anonymous.
 function SpeakerEntry() {
+  const { user } = useAuth();
   const { session, start } = useSession();
   const navigate = useNavigate();
   const [name, setName] = useState(session.displayName);
+  const [touched, setTouched] = useState(false);
+  const [error, setError] = useState('');
+  const [joining, setJoining] = useState(false);
 
   // Reached without confirming: start from the beginning.
   if (!session.paid) return <Navigate to="/" replace />;
 
-  const handleSubmit = (e) => {
+  const cleaned = tidy(name);
+  const nameError = cleaned && !NAME_PATTERN.test(cleaned) ? 'Use letters only, like “Asha” or “Ravi Kumar”.' : '';
+  const showNameError = touched && nameError;
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    start(name.trim());
-    navigate('/session');
+    setTouched(true);
+    if (nameError) return;
+    setError('');
+    setJoining(true);
+    try {
+      await start(cleaned);
+      navigate('/session');
+    } catch (err) {
+      setError(err.message);
+      setJoining(false);
+    }
   };
 
   return (
@@ -28,16 +50,30 @@ function SpeakerEntry() {
         <p>Optional. Leave it blank to stay anonymous.</p>
       </header>
 
-      <form className="card stack" onSubmit={handleSubmit}>
+      <form className="card stack" onSubmit={handleSubmit} noValidate>
+        {error && <Alert tone="error">{error}</Alert>}
         <div className="field">
           <label className="field__label" htmlFor="display-name">Your name</label>
           <input id="display-name" className="input" type="text" value={name} maxLength={40}
-                 placeholder="Anonymous" autoComplete="off" onChange={(e) => setName(e.target.value)} />
+                 placeholder="Anonymous" autoComplete="off" aria-invalid={Boolean(showNameError)}
+                 aria-describedby="display-name-hint"
+                 onChange={(e) => {
+                   setName(e.target.value);
+                   setTouched(true);
+                 }} />
+          <span className={`field__hint${showNameError ? ' field__hint--error' : ''}`} id="display-name-hint">
+            {showNameError || 'Letters only. No numbers or symbols.'}
+          </span>
         </div>
-        <button type="submit" className="btn btn--primary btn--lg btn--block">
+        <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={joining}>
           <Phone size={18} aria-hidden="true" />
-          Join session
+          {joining ? 'Joining…' : 'Join session'}
         </button>
+        {!user && (
+          <p className="muted center">
+            <Link to="/login" state={{ from: '/speaker-entry' }}>Log in</Link> to keep this session in your history.
+          </p>
+        )}
       </form>
     </>
   );

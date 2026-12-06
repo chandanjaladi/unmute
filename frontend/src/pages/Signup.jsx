@@ -6,7 +6,7 @@ import RoleSwitch from '../components/RoleSwitch';
 
 const EMPTY = { name: '', email: '', username: '', password: '' };
 
-// role="listener" creates a listener account; otherwise a speaker account.
+// role="listener" creates a companion (listener) account; otherwise an account for talking.
 function Signup({ role }) {
   const asListener = role === 'listener';
   const { signup } = useAuth();
@@ -37,8 +37,8 @@ function Signup({ role }) {
   return (
     <>
       <header className="page-head">
-        <h1>{asListener ? 'Become a listener' : 'Create your account'}</h1>
-        <p>{asListener ? 'Be there for someone who needs to be heard.' : 'Optional. You can talk without one.'}</p>
+        <h1>{asListener ? 'Become a companion' : 'Create your account'}</h1>
+        <p>{asListener ? 'Be a calm voice for someone who needs to be heard.' : 'Optional. You can talk without one.'}</p>
       </header>
 
       <div className="card">
