@@ -143,13 +143,13 @@ class AuthControllerTests {
     }
 
     @Test
-    void listenerUpdatesOnlyTheirOwnProfile() throws Exception {
+    void usersUpdateOnlyTheirOwnProfile() throws Exception {
         signup("/api/auth/listener-signup", "lena", "lena@example.test");
         signup("/api/auth/listener-signup", "otto", "otto@example.test");
         MockHttpSession lena = login("/api/auth/listener-login", "lena");
 
         // A username in the body is ignored: the session decides whose profile changes.
-        mvc.perform(put("/api/auth/update-listener").session(lena).with(csrf())
+        mvc.perform(put("/api/auth/me").session(lena).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"otto\",\"name\":\"Lena L\",\"email\":\"lena.new@example.test\"}"))
                 .andExpect(status().isOk())
@@ -158,23 +158,28 @@ class AuthControllerTests {
 
         assertThat(userRepository.findByUsername("otto").orElseThrow().getEmail()).isEqualTo("otto@example.test");
 
-        mvc.perform(put("/api/auth/update-listener").session(lena).with(csrf())
+        mvc.perform(put("/api/auth/me").session(lena).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Lena\",\"email\":\"otto@example.test\"}"))
                 .andExpect(status().isConflict());
     }
 
     @Test
-    void updateListenerNeedsListenerSession() throws Exception {
-        String body = "{\"name\":\"X\",\"email\":\"x@example.test\"}";
-        mvc.perform(put("/api/auth/update-listener").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isUnauthorized());
-
+    void speakersCanUpdateTheirProfileToo() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
         MockHttpSession speaker = login("/api/auth/login", "alice");
-        mvc.perform(put("/api/auth/update-listener").session(speaker).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/auth/me").session(speaker).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Alice A\",\"email\":\"alice@example.test\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Alice A"));
+    }
+
+    @Test
+    void updatingProfileNeedsLogin() throws Exception {
+        mvc.perform(put("/api/auth/me").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"X\",\"email\":\"x@example.test\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -186,11 +191,5 @@ class AuthControllerTests {
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").session(session))
                 .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void pagesStayPublic() throws Exception {
-        mvc.perform(get("/login")).andExpect(status().isOk());
-        mvc.perform(get("/")).andExpect(status().isOk());
     }
 }

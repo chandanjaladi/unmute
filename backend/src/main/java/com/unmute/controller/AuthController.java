@@ -85,9 +85,9 @@ public class AuthController {
                 .orElseGet(() -> error(HttpStatus.UNAUTHORIZED, "Not logged in"));
     }
 
-    /** Updates the logged-in listener's own name and email. */
-    @PutMapping("/update-listener")
-    public ResponseEntity<?> updateListener(@Valid @RequestBody UpdateProfileRequest body,
+    /** Updates the logged-in user's own name and email. */
+    @PutMapping("/me")
+    public ResponseEntity<?> updateMe(@Valid @RequestBody UpdateProfileRequest body,
                                             Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName()).orElse(null);
         if (user == null) {

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
-// Listener profile. Only reachable through <RequireAuth role="listener">.
+// Profile for any logged-in user, speaker or listener. Only reachable through <RequireAuth>.
 function AccountSettings() {
   const { user, updateProfile } = useAuth();
   const [name, setName] = useState(user.name || '');
@@ -26,8 +25,10 @@ function AccountSettings() {
 
   return (
     <div className="card">
-      <h2>Account settings</h2>
-      <p className="muted">Username: {user.username}</p>
+      <h1 className="page-title">Account settings</h1>
+      <p className="muted">
+        {user.username} · {user.role === 'listener' ? 'Listener' : 'Speaker'}
+      </p>
       {status && (
         <p className={status.ok ? 'notice' : 'error'} role={status.ok ? 'status' : 'alert'}>
           {status.message}
@@ -44,7 +45,6 @@ function AccountSettings() {
         </label>
         <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
       </form>
-      <p className="muted"><Link to="/">Back home</Link></p>
     </div>
   );
 }

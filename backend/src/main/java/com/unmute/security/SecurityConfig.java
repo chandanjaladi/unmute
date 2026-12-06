@@ -31,13 +31,13 @@ import java.util.List;
 import static org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher;
 
 /**
- * Session-cookie auth for the React app and the Thymeleaf pages.
+ * Session-cookie auth for the React app (frontend/), which is the only client.
  *
  * <ul>
  *   <li>Logging in stores the user in the HTTP session (JSESSIONID, HttpOnly).</li>
  *   <li>Every state-changing request needs a CSRF token: the server sets an XSRF-TOKEN
  *       cookie and the client echoes it in an X-XSRF-TOKEN header.</li>
- *   <li>Pages are public; {@code /api/**} needs a login except the endpoints listed below.</li>
+ *   <li>{@code /api/**} needs a login except the endpoints listed below.</li>
  * </ul>
  */
 @Configuration
@@ -68,7 +68,6 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(antMatcher("/h2-console/**")).permitAll()
                         .requestMatchers(antMatchers(PUBLIC_API)).permitAll()
-                        .requestMatchers(antMatcher(HttpMethod.PUT, "/api/auth/update-listener")).hasRole("LISTENER")
                         .requestMatchers(antMatcher("/api/**")).authenticated()
                         .anyRequest().permitAll())
                 // API clients get a 401, not a redirect to a login page.
