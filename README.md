@@ -6,7 +6,7 @@ Unmute is a minimal and private web application that allows users to anonymously
 | Folder | What it is |
 |---|---|
 | `backend/` | Spring Boot 3 (Java 17, Maven) JSON API under `/api`, H2 database |
-| `frontend/` | React app: every page of Unmute |
+| `frontend/` | React app (Vite): every page of Unmute |
 
 ## Running locally
 
@@ -20,14 +20,16 @@ Unmute is a minimal and private web application that allows users to anonymously
    npm install
    npm start
    ```
-3. Open **http://localhost:3000**. The React dev server forwards `/api` calls to the backend.
+3. Open **http://localhost:3000**. The Vite dev server forwards `/api` calls to the backend.
+   If the backend isn't on 8080, start the frontend with `UNMUTE_API=http://localhost:<port>`.
 
 The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/unmute-db`, user `sa`, no password).
 
 ## Tests
 
 - Backend: `./mvnw test` in `backend/` (uses an in-memory database, never `~/unmute-db`)
-- Frontend: `npm test` in `frontend/`
+- Frontend: `npm test` (Vitest) and `npm run lint` (ESLint) in `frontend/`
+- Production build: `npm run build` in `frontend/` (output in `frontend/dist`)
 
 ## Pages
 

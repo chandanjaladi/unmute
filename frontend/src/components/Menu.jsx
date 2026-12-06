@@ -1,18 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
 // The hamburger button and the slide-in menu panel from the original home page.
 export default function Menu() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [open, setOpen] = useState(false);
   const panelRef = useRef(null);
   const buttonRef = useRef(null);
-
-  // Close when the page changes.
-  useEffect(() => setOpen(false), [location.pathname]);
 
   // Close on Escape or a click outside the panel.
   useEffect(() => {
@@ -29,7 +25,10 @@ export default function Menu() {
     };
   }, [open]);
 
-  const go = (path) => () => navigate(path);
+  const go = (path) => () => {
+    setOpen(false);
+    navigate(path);
+  };
   const handleLogout = async () => {
     await logout();
     setOpen(false);

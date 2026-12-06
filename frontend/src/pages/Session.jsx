@@ -13,7 +13,7 @@ function formatTime(totalSeconds) {
 function Session() {
   const { session, end } = useSession();
   const navigate = useNavigate();
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
