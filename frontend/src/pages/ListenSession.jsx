@@ -71,6 +71,11 @@ function ListenSession() {
               </div>
             )}
           </div>
+          {view.status === 'ended' && view.endedBy === 'companion' && !view.refunded && (
+            <Alert>
+              You ended early, so you're paid for the minutes you listened, and {who} only pays for those.
+            </Alert>
+          )}
           {view.status === 'ended' && view.refunded && (
             <Alert>
               {who} ended early, so the session was free for them. Unmute pays you for the minutes you listened.

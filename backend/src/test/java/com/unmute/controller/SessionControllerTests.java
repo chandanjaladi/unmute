@@ -352,11 +352,41 @@ class SessionControllerTests {
     }
 
     @Test
-    void theCompanionCanEndItToo() throws Exception {
+    void whenTheCompanionEndsEarlyTheTalkerPaysOnlyForMinutesTalked() throws Exception {
+        long id = activeWithLena();
+        after(Duration.ofMinutes(12).plusSeconds(40));
+        postEmpty(lena, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.endedBy").value("companion"));
+        // 12 whole minutes at 99c per 5, plus the 50c fee, instead of the full 30 minutes.
+        view(alice, id)
+                .andExpect(jsonPath("$.status").value("ended"))
+                .andExpect(jsonPath("$.refunded").value(false))
+                .andExpect(jsonPath("$.amountCents").value(12 * 99 / 5 + 50));
+        view(lena, id).andExpect(jsonPath("$.earningsCents").value(12 * 99 * 80 / 500));
+    }
+
+    @Test
+    void whenTheTalkerEndsEarlyTheyPayForTheTimeBooked() throws Exception {
         long id = activeWithLena();
         after(Duration.ofMinutes(12));
-        postEmpty(lena, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.endedBy").value("companion"));
-        view(alice, id).andExpect(jsonPath("$.status").value("ended"));
+        postEmpty(alice, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.amountCents").value(PRICE_30));
+        view(lena, id).andExpect(jsonPath("$.earningsCents").value(EARN_30));
+    }
+
+    @Test
+    void aCompanionEndingEarlyAfterAddedTimeChargesOnlyTheMinutesTalked() throws Exception {
+        long id = activeWithLena();
+        postJson(alice, "/api/sessions/" + id + "/extend", "{\"minutes\":10}");
+        postJson(lena, "/api/sessions/" + id + "/extension", "{\"accept\":true}");
+        after(Duration.ofMinutes(35));
+        postEmpty(lena, "/api/sessions/" + id + "/end");
+        view(alice, id).andExpect(jsonPath("$.amountCents").value(35 * 99 / 5 + 50));
+    }
+
+    @Test
+    void aCompanionEndingInsideTheFreeWindowIsStillFree() throws Exception {
+        long id = activeWithLena();
+        after(Duration.ofMinutes(3));
+        postEmpty(lena, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.refunded").value(true));
     }
 
     @Test

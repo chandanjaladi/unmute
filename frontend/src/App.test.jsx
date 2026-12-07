@@ -597,3 +597,22 @@ describe('companion earnings and alerts', () => {
     expect(await screen.findByText(/Lena is away right now. We’ve sent them a notification/)).toBeInTheDocument();
   });
 });
+
+test('when the companion ends early, the talker only pays for the minutes talked', async () => {
+  const server = fakeSession();
+  joinsLena(server.state);
+  mockApi(server.routes);
+  await bookAndReachJoin();
+  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+  await screen.findByRole('heading', { name: "You're in session" });
+
+  // Lena ends it at 12 minutes: 12 minutes at 99c per 5, plus the 50c fee.
+  const connected = Date.parse(server.state.connectedAt);
+  Object.assign(server.state, {
+    status: 'ended', endedBy: 'companion', refunded: false, amountCents: 287,
+    connectedAt: new Date(connected - 12 * 60_000).toISOString(), endedAt: new Date(connected).toISOString(),
+  });
+  expect(await screen.findByText(/Lena ended early, so you only pay for the minutes you talked/)).toBeInTheDocument();
+  expect(screen.getByText('$2.87')).toBeInTheDocument();
+  expect(screen.getByText('Lena ended the session.')).toBeInTheDocument();
+});

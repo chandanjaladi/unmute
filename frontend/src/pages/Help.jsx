@@ -35,6 +35,15 @@ const FAQ = [
     ),
   },
   {
+    q: 'What if my companion has to leave early?',
+    a: (
+      <p>
+        Then you only pay for the minutes you talked, plus the small service fee, never the full time you
+        booked. If you end it yourself, you pay for the time you booked.
+      </p>
+    ),
+  },
+  {
     q: 'Can I talk to the same companion again?',
     a: (
       <p>

@@ -312,11 +312,16 @@ public class SessionService {
         session.setPendingExtension(null);
         Duration talked = Duration.between(session.getConnectedAt(), endedAt);
         boolean free = Pricing.isFree(talked, session.getBookedMinutes());
+        // The companion cutting it short shouldn't cost the talker time they didn't get.
+        boolean companionEndedEarly = "companion".equals(endedBy) && endedAt.isBefore(session.scheduledEnd());
         session.setRefunded(free);
-        // The companion is paid either way: their share of the booked time, or, when it ended up free
-        // for the talker, the minutes they actually listened (Unmute covers that).
+        if (!free && companionEndedEarly) {
+            session.setAmountCents(Math.min(session.getAmountCents(), Pricing.talkedCents(talked)));
+        }
+        // The companion is paid for their time: their share of the booked time, or just the minutes
+        // they listened when it ended up free for the talker (Unmute covers that) or they ended it early.
         if (session.getListener() != null) {
-            session.setCompanionEarningsCents(free
+            session.setCompanionEarningsCents(free || companionEndedEarly
                     ? Pricing.companionCentsForListened(talked)
                     : Pricing.companionCents(session.getMinutes()));
         }

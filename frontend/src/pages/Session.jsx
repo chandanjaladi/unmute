@@ -211,6 +211,11 @@ function Summary({ view, done, talkAgain }) {
             <span>Charged</span><strong>{formatCents(view.refunded ? 0 : view.amountCents)}</strong>
           </div>
         </div>
+        {view.endedBy === 'companion' && !view.refunded && (
+          <Alert tone="success">
+            {name} ended early, so you only pay for the minutes you talked, not the full {view.minutes}.
+          </Alert>
+        )}
         {view.refunded && (
           <Alert tone="success">
             You talked for less than {FREE_PERCENT}% of the {view.bookedMinutes} minutes you booked, so this one is

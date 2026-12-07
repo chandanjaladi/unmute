@@ -50,6 +50,14 @@ public final class Pricing {
         return (int) (listened.toMinutes() * BLOCK_CENTS * COMPANION_PERCENT / (5 * 100));
     }
 
+    /**
+     * What the talker pays when their companion ends the session early: the whole minutes they
+     * talked, at the same rate, plus the service fee.
+     */
+    public static int talkedCents(Duration talked) {
+        return (int) (talked.toMinutes() * BLOCK_CENTS / 5) + SERVICE_FEE_CENTS;
+    }
+
     private static int blocks(int minutes) {
         return (minutes + 4) / 5;
     }
