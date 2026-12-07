@@ -1,6 +1,13 @@
-// The two-column frame every page uses on wide screens (except the session screens, which stay
-// narrow on purpose so there's nothing but the timer). `aside` is the left column: heading and
-// context. `children` is the right column: the thing you act on. On phones they stack.
+/**
+ * The two-column frame every page uses on wide screens (except the session screens, which stay narrow
+ * on purpose so there's nothing but the timer). On phones the columns stack.
+ *
+ * @param {object} props
+ * @param {import('react').ReactNode} props.aside - The left column: heading and context.
+ * @param {import('react').ReactNode} props.children - The right column: the thing you act on.
+ * @param {string} [props.variant] - A layout variant, such as 'history', for page-specific column widths.
+ * @returns {import('react').ReactElement} The two columns.
+ */
 export default function SplitPage({ aside, children, variant }) {
   return (
     <div className={`split${variant ? ` split--${variant}` : ''}`}>
@@ -10,7 +17,13 @@ export default function SplitPage({ aside, children, variant }) {
   );
 }
 
-// A few short, reassuring points beside a form. Desktop only: phones get straight to the form.
+/**
+ * A few short, reassuring points beside a form. Shown on desktop only; phones get straight to the form.
+ *
+ * @param {object} props
+ * @param {{Icon: import('react').ComponentType, title: string, text: string}[]} props.items - The points.
+ * @returns {import('react').ReactElement} The list.
+ */
 export function Points({ items }) {
   return (
     <ul className="promises">

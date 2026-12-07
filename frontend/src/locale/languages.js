@@ -43,8 +43,19 @@ const BY_COUNTRY = {
   US: ['English', 'Spanish'],
 };
 
+/**
+ * Finds an offered language by its code.
+ *
+ * @param {string} code - A language code such as 'te' or 'EN'.
+ * @returns {string | undefined} The language's English name, or undefined if it isn't offered.
+ */
 const byCode = (code) => LANGUAGES.find((l) => l.code === code.toLowerCase())?.name;
 
+/**
+ * The offered languages this browser is set to, in the browser's order of preference.
+ *
+ * @returns {string[]} Language names; may be empty.
+ */
 function browserLanguages() {
   const tags = navigator.languages?.length ? navigator.languages : [navigator.language || 'en'];
   return tags
@@ -58,11 +69,20 @@ function browserLanguages() {
     .filter(Boolean);
 }
 
-/** The quick-pick languages for this person, most likely first. */
+/**
+ * The quick-pick languages for this person: the browser's languages, then the ones spoken where
+ * they are, then the world's most spoken.
+ *
+ * @returns {string[]} Six language names, most likely first.
+ */
 export function preferredLanguages() {
   const ordered = [...browserLanguages(), ...(BY_COUNTRY[detectCountry()] ?? []), ...WORLD];
   return [...new Set(ordered)].slice(0, QUICK_COUNT);
 }
 
-/** The language to pre-select: the person's most likely one. */
+/**
+ * The language to pre-select.
+ *
+ * @returns {string} The person's most likely language.
+ */
 export const defaultLanguage = () => preferredLanguages()[0];

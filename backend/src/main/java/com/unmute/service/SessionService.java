@@ -35,11 +35,23 @@ public class SessionService {
     /** No session runs longer than this, extensions included. */
     public static final int MAX_TOTAL_MINUTES = 120;
 
+    /** Where sessions are stored. */
     private final TalkSessionRepository sessions;
+    /** Where accounts are stored. */
     private final UserRepository users;
+    /** Where notifications are stored. */
     private final NotificationRepository notifications;
+    /** The clock "now" is read from. */
     private final Clock clock;
 
+    /**
+     * Creates the service.
+     *
+     * @param sessions      where sessions are stored
+     * @param users         where accounts are stored
+     * @param notifications where notifications are stored
+     * @param clock         the clock "now" is read from
+     */
     public SessionService(TalkSessionRepository sessions, UserRepository users,
                           NotificationRepository notifications, Clock clock) {
         this.sessions = sessions;
@@ -48,10 +60,22 @@ public class SessionService {
         this.clock = clock;
     }
 
+    /**
+     * The current time, from the injected clock.
+     *
+     * @return now
+     */
     private Instant now() {
         return Instant.now(clock);
     }
 
+    /**
+     * Loads the caller's account.
+     *
+     * @param username the caller's username
+     * @return their account
+     * @throws ApiException 401 if the account no longer exists
+     */
     public User user(String username) {
         return users.findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Not logged in"));
@@ -59,6 +83,16 @@ public class SessionService {
 
     // ---------------------------------------------------------------- talker
 
+    /**
+     * Books a session. It waits until a companion accepts. When the talker asks for a companion by
+     * name who is away, that companion gets a notification.
+     *
+     * @param username the caller's username
+     * @param body     what to book
+     * @return the new session, waiting
+     * @throws ApiException 403 for companion accounts, 409 if the talker already has a session open,
+     *                      400 if the requested companion isn't one they've talked with
+     */
     public SessionView start(String username, StartSessionRequest body) {
         User owner = user(username);
         if (owner.isListener()) {
@@ -101,6 +135,12 @@ public class SessionService {
         return view(session, owner);
     }
 
+    /**
+     * Every session the caller booked or listened to. Running sessions whose time is up are ended first.
+     *
+     * @param username the caller's username
+     * @return the sessions, newest first, each from the caller's side
+     */
     public List<SessionView> history(String username) {
         User me = user(username);
         return sessions.findHistory(me).stream()
@@ -109,7 +149,15 @@ public class SessionService {
                 .toList();
     }
 
-    /** Either side reading the session; the talker's reads also count as "still here". */
+    /**
+     * One session, for either of its two people. The talker's reads also count as "still here",
+     * which keeps their request alive.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @return the session from the caller's side
+     * @throws ApiException 404 if it doesn't exist or the caller isn't in it
+     */
     public SessionView get(String username, Long id) {
         User me = user(username);
         TalkSession session = participant(id, me);
@@ -120,7 +168,14 @@ public class SessionService {
         return view(session, me);
     }
 
-    /** Stop waiting for one particular companion: anyone who speaks the language may take it. */
+    /**
+     * Stops waiting for one particular companion, so anyone who speaks the language may take it.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @return the session, now open to anyone
+     * @throws ApiException 404 if it isn't the caller's, 409 if a companion has already joined
+     */
     public SessionView openToAnyone(String username, Long id) {
         User me = user(username);
         TalkSession session = owned(id, me);
@@ -132,6 +187,16 @@ public class SessionService {
         return view(session, me);
     }
 
+    /**
+     * The talker asks for more time. Nothing is added or charged until the companion says yes.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @param minutes  how many minutes to ask for
+     * @return the session, with the request pending
+     * @throws ApiException 404 if it isn't the caller's, 409 if it isn't running or a request is
+     *                      already pending, 400 if it would run past {@link #MAX_TOTAL_MINUTES}
+     */
     public SessionView requestExtension(String username, Long id, int minutes) {
         User me = user(username);
         TalkSession session = owned(id, me);
@@ -149,6 +214,14 @@ public class SessionService {
         return view(session, me);
     }
 
+    /**
+     * The talker takes back a request for more time.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @return the session, with no request pending
+     * @throws ApiException 404 if it isn't the caller's
+     */
     public SessionView withdrawExtension(String username, Long id) {
         User me = user(username);
         TalkSession session = owned(id, me);
@@ -156,7 +229,16 @@ public class SessionService {
         return view(session, me);
     }
 
-    /** Ends the session for whoever asks. Before anyone joined, it's simply cancelled. */
+    /**
+     * Ends the session for whoever asks. Before anyone joined it's simply cancelled, free. Once
+     * running, the end time, the charge and the companion's earnings are worked out; see
+     * {@link #finish}. Ending a session that's already over changes nothing.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @return the session as it stands afterwards
+     * @throws ApiException 404 if the caller isn't in it, or a companion tries to cancel a waiting request
+     */
     public SessionView end(String username, Long id) {
         User me = user(username);
         TalkSession session = participant(id, me);
@@ -179,6 +261,14 @@ public class SessionService {
 
     // ---------------------------------------------------------------- companion
 
+    /**
+     * A companion goes available or away, and sets the languages they listen in.
+     *
+     * @param username the caller's username
+     * @param body     available or not, and the languages
+     * @return the saved availability
+     * @throws ApiException 403 for non-companions, 400 if going available with no languages
+     */
     public AvailabilityView setAvailability(String username, AvailabilityRequest body) {
         User me = listener(username);
         TreeSet<String> languages = new TreeSet<>();
@@ -194,7 +284,15 @@ public class SessionService {
         return new AvailabilityView(Boolean.TRUE.equals(me.getAvailable()), new TreeSet<>(me.getLanguages()));
     }
 
-    /** The Listen page's poll: also how the server knows the companion is still around. */
+    /**
+     * The Listen page's poll. It also records that the companion is still around, and cancels
+     * requests whose talker has left. Available companions see open requests in their languages and
+     * ones made for them by name; away companions see only the ones made for them by name.
+     *
+     * @param username the caller's username
+     * @return availability, the session they're in (if any), and the requests they may take
+     * @throws ApiException 403 for non-companions
+     */
     public ListenerDashboard dashboard(String username) {
         User me = listener(username);
         Instant now = now();
@@ -227,6 +325,15 @@ public class SessionService {
         return new ListenerDashboard(available, new TreeSet<>(me.getLanguages()), activeId, requests);
     }
 
+    /**
+     * A companion takes a waiting request; the clock starts now. If two accept at once, only one gets it.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @return the session, now active
+     * @throws ApiException 403 for non-companions, 409 if they're already in a session, the request
+     *                      isn't theirs to take, or someone else got it first
+     */
     public SessionView accept(String username, Long id) {
         User me = listener(username);
         if (activeSessionOf(me) != null) {
@@ -244,7 +351,14 @@ public class SessionService {
         return view(claimed, me);
     }
 
-    /** Only a request made for you by name can be declined; open ones are simply left for others. */
+    /**
+     * A companion says no to a request made for them by name. Open requests can't be declined;
+     * they're simply left for others.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @throws ApiException 403 for non-companions, 404 if it isn't a waiting request made for them
+     */
     public void decline(String username, Long id) {
         User me = listener(username);
         TalkSession session = sessions.findById(id).orElseThrow(ApiException::notFound);
@@ -254,6 +368,16 @@ public class SessionService {
         session.setRequestDeclined(true);
     }
 
+    /**
+     * The companion answers a request for more time. On a yes the minutes and the price go up. Either
+     * way the answer is kept so the talker can be told.
+     *
+     * @param username the caller's username
+     * @param id       the session
+     * @param accept   true to add the time
+     * @return the session afterwards
+     * @throws ApiException 403 for non-companions, 404 if it isn't their session, 409 if there's no request
+     */
     public SessionView decideExtension(String username, Long id, boolean accept) {
         User me = listener(username);
         TalkSession session = participant(id, me);
@@ -277,6 +401,14 @@ public class SessionService {
 
     // ---------------------------------------------------------------- helpers
 
+    /**
+     * Whether a companion may take a request: one made for them by name (even while away), or an open
+     * one in a language they speak while available.
+     *
+     * @param s  the session
+     * @param me the companion
+     * @return true if they may take it
+     */
     private boolean canTake(TalkSession s, User me) {
         if (s.getStatus() != SessionStatus.WAITING) {
             return false;
@@ -288,6 +420,12 @@ public class SessionService {
         return Boolean.TRUE.equals(me.getAvailable()) && me.getLanguages().contains(s.getLanguage());
     }
 
+    /**
+     * The session a companion is in right now, ending any whose time is up first.
+     *
+     * @param listener the companion
+     * @return the active session's id, or null if they're free
+     */
     private Long activeSessionOf(User listener) {
         List<TalkSession> active = sessions.findByListenerAndStatus(listener, SessionStatus.ACTIVE);
         active.forEach(this::expireIfOver);
@@ -295,7 +433,11 @@ public class SessionService {
                 .map(TalkSession::getId).findFirst().orElse(null);
     }
 
-    /** A running session whose time is up is over, whether or not anyone pressed End. */
+    /**
+     * Ends a running session whose time is up, whether or not anyone pressed End.
+     *
+     * @param session the session to check
+     */
     private void expireIfOver(TalkSession session) {
         if (session.getStatus() == SessionStatus.ACTIVE) {
             Instant end = session.scheduledEnd();
@@ -305,6 +447,14 @@ public class SessionService {
         }
     }
 
+    /**
+     * Ends a running session and settles it. Under 15% of the booked time it's free. If the companion
+     * ended early, the talker pays only for the minutes talked. The companion is paid for their time.
+     *
+     * @param session the running session
+     * @param endedAt when it ended (no later than its scheduled end)
+     * @param endedBy "talker", "companion" or "time"
+     */
     private void finish(TalkSession session, Instant endedAt, String endedBy) {
         session.setStatus(SessionStatus.ENDED);
         session.setEndedAt(endedAt);
@@ -327,6 +477,13 @@ public class SessionService {
         }
     }
 
+    /**
+     * Loads the caller's account and checks it's a companion account.
+     *
+     * @param username the caller's username
+     * @return their account
+     * @throws ApiException 403 if it isn't a companion account
+     */
     private User listener(String username) {
         User me = user(username);
         if (!me.isListener()) {
@@ -335,6 +492,14 @@ public class SessionService {
         return me;
     }
 
+    /**
+     * Loads a session the caller booked.
+     *
+     * @param id the session
+     * @param me the caller
+     * @return the session
+     * @throws ApiException 404 if it doesn't exist or isn't theirs
+     */
     private TalkSession owned(Long id, User me) {
         TalkSession session = sessions.findById(id).orElseThrow(ApiException::notFound);
         if (!isOwner(session, me)) {
@@ -343,6 +508,14 @@ public class SessionService {
         return session;
     }
 
+    /**
+     * Loads a session the caller booked or listened to.
+     *
+     * @param id the session
+     * @param me the caller
+     * @return the session
+     * @throws ApiException 404 if it doesn't exist or they aren't in it
+     */
     private TalkSession participant(Long id, User me) {
         TalkSession session = sessions.findById(id).orElseThrow(ApiException::notFound);
         if (!isOwner(session, me) && !sameUser(session.getListener(), me)) {
@@ -351,24 +524,59 @@ public class SessionService {
         return session;
     }
 
+    /**
+     * Whether someone booked a session.
+     *
+     * @param session the session
+     * @param me      the person
+     * @return true if they're its talker
+     */
     private static boolean isOwner(TalkSession session, User me) {
         return sameUser(session.getOwner(), me);
     }
 
+    /**
+     * Whether two accounts are the same, comparing ids (entities may be different proxies).
+     *
+     * @param a one account, may be null
+     * @param b the other, may be null
+     * @return true if both are present and have the same id
+     */
     private static boolean sameUser(User a, User b) {
         return a != null && b != null && Objects.equals(a.getId(), b.getId());
     }
 
+    /**
+     * Whether a companion is online: available, and their Listen page checked in within
+     * {@link #PRESENCE_TIMEOUT}.
+     *
+     * @param companion the companion
+     * @return true if online
+     */
     boolean online(User companion) {
         return Boolean.TRUE.equals(companion.getAvailable())
                 && companion.getLastSeenAt() != null
                 && companion.getLastSeenAt().isAfter(now().minus(PRESENCE_TIMEOUT));
     }
 
+    /**
+     * A companion as a talker sees them.
+     *
+     * @param user the companion, may be null
+     * @return their id, first name and whether they're online; null if there's no companion
+     */
     private CompanionView companion(User user) {
         return user == null ? null : new CompanionView(user.getId(), user.firstName(), online(user));
     }
 
+    /**
+     * A session as one of its two people sees it: talkers get companion details, companions get
+     * their earnings, and neither gets more about the other than they should.
+     *
+     * @param s      the session
+     * @param viewer the person looking
+     * @return the view for that person
+     */
     private SessionView view(TalkSession s, User viewer) {
         boolean talker = isOwner(s, viewer);
         Integer earnings = null;

@@ -2,6 +2,16 @@
 // Numbers do change: check them now and then, and point people to findahelpline.com for more.
 // `emergency` is what to dial in danger; `support` lists free crisis or listening lines.
 
+/**
+ * @typedef {object} Helpline
+ * @property {string} code - ISO country code.
+ * @property {string} country - Country name in English.
+ * @property {{number: string, label?: string}[]} emergency - Numbers to dial in danger; label says
+ *   what a number is for when there are several (such as 'ambulance').
+ * @property {{name: string, number: string}[]} support - Free crisis or listening lines.
+ */
+
+/** @type {Helpline[]} Emergency and support numbers, one entry per country, alphabetical. */
 export const HELPLINES = [
   { code: 'AR', country: 'Argentina', emergency: [{ number: '911' }], support: [] },
   { code: 'AU', country: 'Australia', emergency: [{ number: '000' }], support: [{ name: 'Lifeline', number: '13 11 14' }] },
@@ -54,8 +64,26 @@ export const HELPLINES = [
 
 // Country names that read better with "the" in a sentence: "in the United States".
 const WITH_THE = new Set(['United States', 'United Kingdom', 'United Arab Emirates', 'Netherlands', 'Philippines']);
+/**
+ * "in" plus a country name, with "the" where English needs it.
+ *
+ * @param {string} country - The country name.
+ * @returns {string} Such as "in India" or "in the United States".
+ */
 export const inCountry = (country) => `in ${WITH_THE.has(country) ? 'the ' : ''}${country}`;
 
+/**
+ * Finds a country's numbers.
+ *
+ * @param {string | null} code - An ISO country code.
+ * @returns {Helpline | null} The country's entry, or null if there's none (or no code).
+ */
 export const findHelpline = (code) => HELPLINES.find((h) => h.code === code) ?? null;
 
+/**
+ * A link that dials a number.
+ *
+ * @param {string} number - A phone number as written, such as "116 123".
+ * @returns {string} A tel: link with only digits and +, such as "tel:116123".
+ */
 export const telHref = (number) => `tel:${number.replace(/[^\d+]/g, '')}`;

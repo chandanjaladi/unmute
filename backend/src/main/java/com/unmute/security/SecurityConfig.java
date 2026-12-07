@@ -44,6 +44,11 @@ import static org.springframework.security.web.util.matcher.AntPathRequestMatche
 @EnableWebSecurity
 public class SecurityConfig {
 
+    /** Creates the configuration; Spring finds it through {@code @Configuration}. */
+    public SecurityConfig() {
+    }
+
+    /** API endpoints anyone may call without logging in: getting a CSRF token, signing up and logging in. */
     static final String[] PUBLIC_API = {
             "/api/auth/csrf",
             "/api/auth/signup",
@@ -52,6 +57,14 @@ public class SecurityConfig {
             "/api/auth/listener-login",
     };
 
+    /**
+     * The security rules for every request: CORS, CSRF, who may call what, and logout.
+     *
+     * @param http                      Spring Security's builder for the rules
+     * @param securityContextRepository where the logged-in user is kept between requests (the HTTP session)
+     * @return the finished rules
+     * @throws Exception if Spring Security can't build them
+     */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             SecurityContextRepository securityContextRepository) throws Exception {
@@ -82,6 +95,12 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Turns path patterns into request matchers.
+     *
+     * @param patterns Ant-style paths such as {@code /api/auth/login}
+     * @return one matcher per pattern, in the same order
+     */
     private static RequestMatcher[] antMatchers(String... patterns) {
         RequestMatcher[] matchers =
                 new RequestMatcher[patterns.length];
@@ -91,11 +110,23 @@ public class SecurityConfig {
         return matchers;
     }
 
+    /**
+     * How passwords are hashed before they're stored.
+     *
+     * @return a BCrypt encoder
+     */
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * Checks a username and password at login, against accounts in the database.
+     *
+     * @param userDetailsService finds the account for a username
+     * @param passwordEncoder    compares the password with the stored hash
+     * @return the authentication manager the login endpoints use
+     */
     @Bean
     AuthenticationManager authenticationManager(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(passwordEncoder);
@@ -103,12 +134,23 @@ public class SecurityConfig {
         return new ProviderManager(provider);
     }
 
+    /**
+     * Keeps the logged-in user in the HTTP session, so the JSESSIONID cookie identifies them.
+     *
+     * @return the session-backed repository
+     */
     @Bean
     SecurityContextRepository securityContextRepository() {
         return new HttpSessionSecurityContextRepository();
     }
 
-    /** Only needed when the front end is served from another origin; the React dev server proxies instead. */
+    /**
+     * Which other web origins may call the API from a browser. Only needed when the front end is
+     * served from another origin; the React dev server proxies {@code /api} instead.
+     *
+     * @param allowedOrigins origins from {@code unmute.cors.allowed-origins}, by default http://localhost:3000
+     * @return the CORS rules for {@code /api/**}
+     */
     @Bean
     CorsConfigurationSource corsConfigurationSource(
             @Value("${unmute.cors.allowed-origins:http://localhost:3000}") List<String> allowedOrigins) {

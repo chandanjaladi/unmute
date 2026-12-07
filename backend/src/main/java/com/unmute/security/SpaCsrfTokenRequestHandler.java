@@ -17,9 +17,22 @@ import java.util.function.Supplier;
  */
 final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
 
+    /** Reads a raw token, as JavaScript sends it in the header. */
     private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
+    /** Reads and writes masked tokens, which protect against BREACH. */
     private final CsrfTokenRequestHandler xor = new XorCsrfTokenRequestAttributeHandler();
 
+    /** Creates the handler. */
+    SpaCsrfTokenRequestHandler() {
+    }
+
+    /**
+     * Makes the token available to the request and loads it, so the cookie is written on this response.
+     *
+     * @param request   the incoming request
+     * @param response  the response being built
+     * @param csrfToken supplies the token for this request
+     */
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, Supplier<CsrfToken> csrfToken) {
         xor.handle(request, response, csrfToken);
@@ -27,6 +40,13 @@ final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
         csrfToken.get();
     }
 
+    /**
+     * Reads the token the client sent: a raw value from the header, or a masked one from a form field.
+     *
+     * @param request   the incoming request
+     * @param csrfToken the expected token, which also names the header to read
+     * @return the token value the client sent, or null if it sent none
+     */
     @Override
     public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
         String headerValue = request.getHeader(csrfToken.getHeaderName());

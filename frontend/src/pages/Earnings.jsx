@@ -9,19 +9,45 @@ import { formatCents } from '../session/options';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-/** "12.5" or "$12.50" -> 1250 cents; null if it isn't an amount. */
+/**
+ * Reads a typed amount of money.
+ *
+ * @param {string} text - What was typed, such as "12.5" or "$12.50".
+ * @returns {number | null} The amount in cents (1250), or null if it isn't an amount with at most two decimals.
+ */
 function toCents(text) {
   const clean = text.trim().replace(/^\$/, '');
   if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
   return Math.round(Number(clean) * 100);
 }
 
+/**
+ * The form for adding or changing the payout bank account.
+ *
+ * @param {object} props
+ * @param {{holderName: string, bankName: string} | null} props.bank - The current account, to start the form from; null for none.
+ * @param {(saved: object) => void} props.onSaved - Called with the saved account.
+ * @param {(() => void) | null} props.onCancel - Called to stop editing; null hides the Cancel button.
+ * @returns {import('react').ReactElement} The form.
+ */
 function BankForm({ bank, onSaved, onCancel }) {
   const [form, setForm] = useState({ holderName: bank?.holderName ?? '', bankName: bank?.bankName ?? '', accountNumber: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  /**
+   * Makes a change handler for one form field.
+   *
+   * @param {'holderName' | 'bankName' | 'accountNumber'} field - The field.
+   * @returns {(e: import('react').ChangeEvent<HTMLInputElement>) => void} Saves that field's new value.
+   */
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
+  /**
+   * Saves the bank account, or shows why it failed.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   * @returns {Promise<void>} Resolves once done.
+   */
   const submit = async (e) => {
     e.preventDefault();
     setError('');
@@ -63,12 +89,27 @@ function BankForm({ bank, onSaved, onCancel }) {
   );
 }
 
+/**
+ * The transfer form: an amount (starting at the whole balance) and a button to send it to the bank.
+ * Explains instead when there's no bank account or the balance is under $1.00.
+ *
+ * @param {object} props
+ * @param {object} props.finances - The companion's finances, for the balance and bank account.
+ * @param {(payout: object) => void} props.onDone - Called with the transfer once it's made.
+ * @returns {import('react').ReactElement} The form or the explanation.
+ */
 function Transfer({ finances, onDone }) {
   const [amount, setAmount] = useState((finances.balanceCents / 100).toFixed(2));
   const [status, setStatus] = useState(null);
   const [sending, setSending] = useState(false);
   const { bank, balanceCents } = finances;
 
+  /**
+   * Checks the amount and makes the transfer, or shows why it failed.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   * @returns {Promise<void>} Resolves once done.
+   */
   const submit = async (e) => {
     e.preventDefault();
     const cents = toCents(amount);
@@ -107,6 +148,14 @@ function Transfer({ finances, onDone }) {
   );
 }
 
+/**
+ * Every session's earnings and every transfer, newest first. Shows a friendly empty state when there
+ * are none yet.
+ *
+ * @param {object} props
+ * @param {object} props.finances - The companion's finances.
+ * @returns {import('react').ReactElement} The list or the empty state.
+ */
 function Activity({ finances }) {
   const rows = [
     ...finances.earnings.map((e) => ({ key: `e${e.sessionId}`, at: e.endedAt, kind: 'earning', ...e })),
@@ -150,7 +199,12 @@ function Activity({ finances }) {
   );
 }
 
-// A companion's money: balance, transfers to their bank, and every session and payout.
+/**
+ * A companion's money: balance, transfers to their bank, the bank account, and every session and
+ * transfer. Accounts for talking get a note instead.
+ *
+ * @returns {import('react').ReactElement} The earnings page.
+ */
 function Earnings() {
   const { user } = useAuth();
   const [finances, setFinances] = useState(null);
@@ -158,6 +212,9 @@ function Earnings() {
   const [editingBank, setEditingBank] = useState(false);
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
+  /**
+   * Loads the finances again, after a change.
+   */
   const reload = () => setVersion((v) => v + 1);
 
   useEffect(() => {

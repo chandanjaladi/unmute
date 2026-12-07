@@ -8,9 +8,20 @@ import Stepper from '../components/Stepper';
 import { useSession } from '../session/SessionContext';
 import { NAME_PATTERN } from '../session/options';
 
+/**
+ * Tidies a typed name: trims it and squeezes repeated spaces to one.
+ *
+ * @param {string} name - The name as typed.
+ * @returns {string} The tidied name; '' if it was only spaces.
+ */
 const tidy = (name) => name.trim().replace(/\s+/g, ' ');
 
-// Connecting you with a companion needs an account, so we know where to send them back.
+/**
+ * Shown on Join to people who aren't logged in: connecting them with a companion needs an account,
+ * so there's somewhere to send them back to.
+ *
+ * @returns {import('react').ReactElement} Log in and sign-up buttons that return here afterwards.
+ */
 function LoginGate() {
   return (
     <div className="card stack center">
@@ -28,7 +39,12 @@ function LoginGate() {
   );
 }
 
-// Step 3: join. An optional name for the companion: letters only; blank stays anonymous.
+/**
+ * Step 3, Join: an optional name to share with the companion (letters only; blank stays anonymous),
+ * then booking the session. Sends people who skipped ahead back to the start.
+ *
+ * @returns {import('react').ReactElement} The join page, the login gate, or a redirect.
+ */
 function SpeakerEntry() {
   const { user, loading } = useAuth();
   const { session, start } = useSession();
@@ -47,6 +63,13 @@ function SpeakerEntry() {
   const nameError = cleaned && !NAME_PATTERN.test(cleaned) ? 'Use letters only, like “Asha” or “Ravi Kumar”.' : '';
   const showNameError = touched && nameError;
 
+  /**
+   * Checks the name, books the session and goes to the session screen. Shows the server's message if
+   * booking fails.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   * @returns {Promise<void>} Resolves once booked or failed.
+   */
   const handleSubmit = async (e) => {
     e.preventDefault();
     setTouched(true);

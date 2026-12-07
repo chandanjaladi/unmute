@@ -7,28 +7,42 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * An account: someone who talks, or a companion who listens. Lombok writes the getters, setters,
+ * constructors and builder.
+ */
 @Entity
 @Getter
 @Setter
-@NoArgsConstructor
 @AllArgsConstructor
 @Builder
 @ToString(exclude = "password")
 @Table(name = "users")
 public class User {
 
+    /** Creates an empty User, for JPA when it loads one from the database. Code uses the builder. */
+    public User() {
+        this.languages = new HashSet<>();
+    }
+
+    /** The role of accounts for people who want to talk. */
     public static final String ROLE_SPEAKER = "speaker";
+    /** The role of companion accounts, for people who listen. */
     public static final String ROLE_LISTENER = "listener";
 
+    /** Database id. */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Full name, as entered at sign-up. */
     private String name;
 
+    /** Email address; no two accounts share one. */
     @Column(unique = true)
     private String email;
 
+    /** Login name; no two accounts share one. */
     @Column(unique = true)
     private String username;
 
@@ -53,11 +67,20 @@ public class User {
     @Builder.Default
     private Set<String> languages = new HashSet<>();
 
+    /**
+     * Whether this is a companion account.
+     *
+     * @return true for companions
+     */
     public boolean isListener() {
         return ROLE_LISTENER.equals(role);
     }
 
-    /** First name only: what a talker sees of their companion. */
+    /**
+     * The first name only: all a talker sees of their companion.
+     *
+     * @return the first word of the name, or the username if there is no name
+     */
     public String firstName() {
         String full = name == null || name.isBlank() ? username : name.trim();
         return full.split("\\s+")[0];

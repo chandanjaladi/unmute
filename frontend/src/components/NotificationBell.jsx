@@ -5,8 +5,19 @@ import { api } from '../api/client';
 import { POLL_MS, usePolling } from '../hooks/usePolling';
 import { formatCents } from '../session/options';
 
+/**
+ * Whether this browser can show desktop notifications at all.
+ *
+ * @returns {boolean} True if the Notification API exists.
+ */
 const canAlert = () => typeof window !== 'undefined' && 'Notification' in window;
 
+/**
+ * How long ago something happened, in short words.
+ *
+ * @param {string} iso - When it happened (ISO time).
+ * @returns {string} Such as "just now", "5 min ago", "2 h ago" or "3 d ago".
+ */
 function ago(iso) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
   if (minutes < 1) return 'just now';
@@ -15,11 +26,21 @@ function ago(iso) {
   return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
 }
 
+/**
+ * The headline for a notification.
+ *
+ * @param {{talkerName: string | null}} n - The notification.
+ * @returns {string} Such as "Asha asked for you", or "Someone asked for you" when anonymous.
+ */
 const title = (n) => `${n.talkerName || 'Someone'} asked for you`;
 
-// The bell in the top bar: people who asked for you by name while you were away.
-// Checks every few seconds on any page. With desktop alerts on, a new request also pops up
-// outside the browser while any Unmute tab is open.
+/**
+ * The bell in the top bar, for companions: people who asked for them by name while they were away.
+ * Checks every few seconds on any page and shows an unread count. Opening it marks everything read.
+ * With desktop alerts on, a new request also pops up outside the browser while any Unmute tab is open.
+ *
+ * @returns {import('react').ReactElement} The bell button and, when open, its panel.
+ */
 export default function NotificationBell() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -54,6 +75,11 @@ export default function NotificationBell() {
 
   useEffect(() => {
     if (!open) return undefined;
+    /**
+     * Closes the panel when someone clicks or taps outside it.
+     *
+     * @param {PointerEvent} e - The click or tap.
+     */
     const onPointerDown = (e) => {
       if (!rootRef.current?.contains(e.target)) setOpen(false);
     };
@@ -61,6 +87,9 @@ export default function NotificationBell() {
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
+  /**
+   * Opens or closes the panel. Opening it marks every notification read, here and on the server.
+   */
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -70,8 +99,16 @@ export default function NotificationBell() {
     }
   };
 
+  /**
+   * Asks the browser for permission to show desktop alerts.
+   *
+   * @returns {Promise<void>} Resolves once the person has answered.
+   */
   const enableAlerts = async () => setPermission(await Notification.requestPermission());
 
+  /**
+   * Closes the panel and goes to the Listen page, where the waiting request is.
+   */
   const go = () => {
     setOpen(false);
     navigate('/listen');

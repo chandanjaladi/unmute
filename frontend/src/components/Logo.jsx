@@ -1,5 +1,11 @@
-// The Unmute mark: a voice line that's quiet at the edges and alive in the middle,
-// the same idea as the intro animation.
+/**
+ * The Unmute mark: a voice line that's quiet at the edges and alive in the middle, the same idea as
+ * the intro animation.
+ *
+ * @param {object} props
+ * @param {number} [props.size=20] - Width and height in pixels.
+ * @returns {import('react').ReactElement} The SVG mark, in the current text color.
+ */
 export function WaveMark({ size = 20 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -14,6 +20,11 @@ export function WaveMark({ size = 20 }) {
   );
 }
 
+/**
+ * The logo for the top bar: the mark in its rounded tile, and the name.
+ *
+ * @returns {import('react').ReactElement} The logo.
+ */
 export default function Logo() {
   return (
     <>

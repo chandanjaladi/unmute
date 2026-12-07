@@ -11,23 +11,35 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Tests for {@link LegacyUserMigration}, which fixes up accounts from before passwords were hashed. */
 @SpringBootTest
 class LegacyUserMigrationTests {
 
+    /** Creates the test class; JUnit does this. */
+    LegacyUserMigrationTests() {
+    }
+
+    /** The migration under test. */
     @Autowired
     LegacyUserMigration migration;
 
+    /** Where accounts are stored. */
     @Autowired
     UserRepository userRepository;
 
+    /** Used to make and check password hashes. */
     @Autowired
     PasswordEncoder passwordEncoder;
 
+    /** Starts each test with no accounts. */
     @BeforeEach
     void clean() {
         userRepository.deleteAll();
     }
 
+    /**
+     * The migration hashes plain-text passwords and gives accounts with no role the speaker role; running it twice changes nothing more.
+     */
     @Test
     void hashesPlainTextPasswordsAndDefaultsRole() {
         userRepository.save(User.builder().username("old").email("old@example.test").password("hunter2").build());

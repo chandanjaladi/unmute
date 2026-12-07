@@ -3,6 +3,14 @@ import { Check, ChevronDown, Globe, Search } from 'lucide-react';
 import { HELPLINES, telHref } from '../help/helplines';
 import { chooseCountry, useCountry } from '../locale/country';
 
+/**
+ * Whether a country's entry matches what was typed in the search box: its name, or any of its
+ * numbers or support line names.
+ *
+ * @param {import('../help/helplines').Helpline} entry - The country's entry.
+ * @param {string} query - What was typed.
+ * @returns {boolean} True if it matches, or the search is empty.
+ */
 const matches = (entry, query) => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -13,9 +21,17 @@ const matches = (entry, query) => {
   );
 };
 
-// A small button that opens a searchable list of emergency and support numbers by country.
-// Your country comes first, and any row can be set as your country if the guess was wrong.
-// `placement="up"` opens it above the button (for the footer).
+/**
+ * A small button that opens a searchable list of emergency and support numbers by country. The
+ * person's country comes first, and any row can be set as their country if the guess was wrong.
+ * Escape or a click outside closes it.
+ *
+ * @param {object} props
+ * @param {string} [props.label='Other countries'] - The button's text.
+ * @param {'down' | 'up'} [props.placement='down'] - Open below the button, or above it (for the footer).
+ * @param {'center' | 'start'} [props.align='center'] - Centre the panel on the button, or line it up with its left edge.
+ * @returns {import('react').ReactElement} The button and, when open, the panel.
+ */
 export default function HelplinePicker({ label = 'Other countries', placement = 'down', align = 'center' }) {
   const country = useCountry();
   const [open, setOpen] = useState(false);
@@ -28,6 +44,11 @@ export default function HelplinePicker({ label = 'Other countries', placement = 
   useEffect(() => {
     if (!open) return undefined;
     searchRef.current?.focus();
+    /**
+     * Closes the panel when someone clicks or taps outside it.
+     *
+     * @param {PointerEvent} e - The click or tap.
+     */
     const onPointerDown = (e) => {
       if (!rootRef.current?.contains(e.target)) setOpen(false);
     };
@@ -35,6 +56,9 @@ export default function HelplinePicker({ label = 'Other countries', placement = 
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
+  /**
+   * Closes the panel and puts focus back on its button.
+   */
   const close = () => {
     setOpen(false);
     buttonRef.current?.focus();
