@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
-import { LANGUAGES, POPULAR_LANGUAGES, findLanguage } from '../session/options';
+import { preferredLanguages } from '../locale/languages';
+import { LANGUAGES, findLanguage } from '../session/options';
 
 const matches = ({ name, native }, query) => {
   const q = query.trim().toLowerCase();
@@ -31,12 +32,14 @@ export default function LanguagePicker({ value, onChange, multiple = false, labe
     if (showAll) searchRef.current?.focus();
   }, [showAll]);
 
+  // The person's likely languages (from the browser and where they are), worked out once.
+  const [popular] = useState(preferredLanguages);
   const selected = multiple ? value : [value];
   const isChecked = (name) => selected.includes(name);
-  const extra = selected.filter((name) => !POPULAR_LANGUAGES.includes(name));
+  const extra = selected.filter((name) => !popular.includes(name));
   const quick = multiple
-    ? [...POPULAR_LANGUAGES, ...extra]
-    : extra.length ? [...POPULAR_LANGUAGES.slice(0, 5), ...extra] : POPULAR_LANGUAGES;
+    ? [...popular, ...extra]
+    : extra.length ? [...popular.slice(0, popular.length - 1), ...extra] : popular;
   const results = LANGUAGES.filter((l) => matches(l, query));
   const role = multiple ? 'checkbox' : 'radio';
 

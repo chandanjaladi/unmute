@@ -1,16 +1,19 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Headphones, History, LifeBuoy } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { CrisisLine, useHelpline } from './CrisisNumbers';
 import HelplinePicker from './HelplinePicker';
 import Logo from './Logo';
 
 // One bar, always visible: logo goes home, then Help, History (when logged in), and your account.
-// Pages that use the wide, two-column layout on desktop. The booking steps stay narrow and focused.
-const WIDE_PAGES = ['/', '/help', '/account', '/history', '/listen'];
+// Every page uses the wide, two-column layout on desktop except the live session screens, which
+// stay narrow on purpose: room to think, and nothing but the timer.
+const isSessionScreen = (path) => path === '/session' || path.startsWith('/listen/session/');
 
 export default function Layout() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
+  const helpline = useHelpline();
 
   return (
     <div className="shell">
@@ -51,15 +54,13 @@ export default function Layout() {
         </nav>
       </header>
 
-      <main className={`page${WIDE_PAGES.includes(pathname) ? ' page--wide' : ''}`} id="main">
+      <main className={`page${isSessionScreen(pathname) ? '' : ' page--wide'}`} id="main">
         <Outlet />
       </main>
 
       <footer className="footer">
-        <span>
-          In crisis? Call <a href="tel:112">112</a> or Tele‑MANAS <a href="tel:14416">14416</a>
-        </span>
-        <HelplinePicker placement="up" />
+        <CrisisLine />
+        <HelplinePicker placement="up" label={helpline ? 'Other countries' : 'Find a helpline'} />
       </footer>
     </div>
   );
