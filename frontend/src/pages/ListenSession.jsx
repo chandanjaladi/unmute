@@ -114,7 +114,7 @@ function ListenSession() {
     <div className="center">
       <header className="page-head">
         <h1>You're listening</h1>
-        <p>With {who} · {view.language} · you earn {formatCents(view.earningsCents ?? 0)}</p>
+        <p>to {who} · {view.language} · you earn {formatCents(view.earningsCents ?? 0)}</p>
       </header>
 
       <Ring secondsLeft={secondsLeft(view, now)} total={view.minutes * 60} label="remaining" />
