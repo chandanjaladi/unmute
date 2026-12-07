@@ -1,164 +1,125 @@
-import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { CircleCheck, PhoneOff, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { CircleCheck, Headphones, Plus, PhoneOff } from 'lucide-react';
+import { api } from '../api/client';
 import Alert from '../components/Alert';
-import { useAuth } from '../auth/AuthContext';
+import Ring, { secondsLeft, secondsTalked } from '../components/Ring';
+import { clockOffset, usePolling } from '../hooks/usePolling';
+import { useNow } from '../hooks/useNow';
+import { CLOSED, loadSession } from '../session/live';
 import { useSession } from '../session/SessionContext';
-import { EXTENSIONS, FREE_MINUTES, MAX_TOTAL_MINUTES, extensionPrice, formatPrice } from '../session/options';
+import {
+  EXTENSIONS, FREE_PERCENT, MAX_TOTAL_MINUTES, extensionPrice, formatCents, formatClock, formatPrice, formatSpan,
+} from '../session/options';
 
-const RADIUS = 90;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-function formatTime(totalSeconds) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
+// ---------------------------------------------------------------- waiting for a companion
 
-// After the session: how long it ran and what it cost.
-function Summary({ done }) {
-  const { user } = useAuth();
-  const { session } = useSession();
-  const { summary } = session;
+function Waiting({ view, now, act, busy }) {
+  const wanted = view.requestedCompanion;
+  const waited = Math.max(0, Math.floor((now - Date.parse(view.requestedAt)) / 1000));
+
+  let note = 'We’ve let companions who speak this language know.';
+  if (wanted) {
+    if (view.requestDeclined) note = `${wanted.name} can’t take this one right now.`;
+    else if (wanted.online) note = `${wanted.name} is online. We’ve asked them.`;
+    else note = `${wanted.name} is away right now. They’ll see it if they come online.`;
+  }
 
   return (
     <div className="center">
-      <span className="summary-icon"><CircleCheck size={32} aria-hidden="true" /></span>
       <header className="page-head">
-        <h1>Thank you for talking</h1>
-        <p>It takes courage to say things out loud.</p>
+        <h1>{wanted && !view.requestDeclined ? `Asking ${wanted.name}…` : 'Finding a companion…'}</h1>
+        <p>{view.language} · {view.minutes} min</p>
       </header>
 
-      <div className="card stack">
-        <div className="summary">
-          <div className="summary__row"><span>Language</span><strong>{session.language}</strong></div>
-          <div className="summary__row"><span>Talked for</span><strong>{summary.minutes < 1 ? 'Under a minute' : `${summary.minutes} min`}</strong></div>
-          <div className="summary__row summary__row--total">
-            <span>Charged</span>
-            <strong>{summary.refunded ? formatPrice(0) : formatPrice(summary.amount)}</strong>
-          </div>
-        </div>
-        {summary.refunded && (
-          <Alert tone="success">
-            You ended within the first {FREE_MINUTES} minutes, so this one is free.
-          </Alert>
+      <Ring>
+        <Headphones size={34} aria-hidden="true" className="ring__icon" />
+        <span className="ring__label" role="timer">Waiting {formatClock(waited)}</span>
+      </Ring>
+
+      <p className="waiting-note" role="status">{note}</p>
+
+      <div className="btn-row">
+        {wanted && (
+          <button type="button" className={`btn btn--lg ${view.requestDeclined ? 'btn--primary' : 'btn--secondary'}`}
+                  disabled={busy} onClick={() => act(() => api.post(`/api/sessions/${view.id}/anyone`))}>
+            Anyone is fine
+          </button>
         )}
-        <div className="btn-row">
-          <button type="button" className="btn btn--primary btn--lg" onClick={() => done('/')}>Back home</button>
-          {user && summary.saved && (
-            <button type="button" className="btn btn--secondary btn--lg" onClick={() => done('/history')}>
-              See history
-            </button>
-          )}
-        </div>
-        {!user && (
-          <p className="muted">
-            Sessions are saved to your history when you're <Link to="/signup" onClick={(e) => { e.preventDefault(); done('/signup'); }}>signed up</Link>.
-          </p>
-        )}
+        <button type="button" className="btn btn--quiet btn--lg" disabled={busy}
+                onClick={() => act(() => api.post(`/api/sessions/${view.id}/end`))}>
+          Cancel
+        </button>
       </div>
+      <p className="muted">Cancelling now is free. Your time starts when a companion joins.</p>
     </div>
   );
 }
 
-// The live session. Audio calling isn't built yet, so this is the session timer:
-// a ring that empties as time passes, with a slow breathing glow behind it.
-// Time left comes from when the session started, so a refresh doesn't reset it.
-function Session() {
-  const { session, extend, end, finish } = useSession();
-  const navigate = useNavigate();
-  const [leaving, setLeaving] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+// ---------------------------------------------------------------- live
+
+function Live({ view, now, act, busy }) {
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // Set when this screen asks for more time; the answer is shown until dismissed.
+  const [awaiting, setAwaiting] = useState(false);
 
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  const left = secondsLeft(view, now);
+  const freeLeft = Math.max(0, view.freeSeconds - secondsTalked(view, now));
+  const name = view.companion?.name ?? 'your companion';
+  const extensions = EXTENSIONS.filter((m) => view.minutes + m <= MAX_TOTAL_MINUTES);
+  const answer = awaiting && view.pendingExtension == null ? view.lastExtension : null;
 
-  // Navigation is a transition, so the cleared session renders first: show nothing meanwhile
-  // instead of bouncing home.
-  if (leaving) return null;
-  if (session.summary) {
-    return (
-      <Summary
-        done={(to) => {
-          setLeaving(true);
-          finish();
-          navigate(to);
-        }}
-      />
-    );
-  }
-  if (!session.startedAt) return <Navigate to="/" replace />;
-
-  const total = session.duration * 60;
-  const endsAt = session.startedAt + total * 1000;
-  const secondsLeft = Math.max(0, Math.ceil((endsAt - now) / 1000));
-  const over = secondsLeft === 0;
-  const freeSecondsLeft = Math.max(0, Math.ceil((session.startedAt + FREE_MINUTES * 60_000 - now) / 1000));
-  const extensions = EXTENSIONS.filter((m) => session.duration + m <= MAX_TOTAL_MINUTES);
-
-  const run = async (action) => {
-    setError('');
-    setBusy(true);
-    try {
-      await action();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleExtend = (minutes) =>
-    run(async () => {
-      await extend(minutes);
+  const askForTime = (minutes) =>
+    act(async () => {
+      const next = await api.post(`/api/sessions/${view.id}/extend`, { minutes });
       setAdding(false);
+      setAwaiting(true);
+      return next;
     });
 
   return (
     <div className="center">
       <header className="page-head">
-        <h1>{over ? 'Time is up' : "You're in session"}</h1>
-        <p>
-          {session.displayName ? `As ${session.displayName}` : 'Anonymous'} · {session.language}
-        </p>
+        <h1>You're in session</h1>
+        <p>With {name} · {view.language}</p>
       </header>
 
-      <div className={`ring${over ? '' : ' ring--live'}`}>
-        <svg viewBox="0 0 200 200" aria-hidden="true">
-          <circle className="ring__track" cx="100" cy="100" r={RADIUS} />
-          <circle className="ring__progress" cx="100" cy="100" r={RADIUS}
-                  strokeDasharray={CIRCUMFERENCE}
-                  strokeDashoffset={CIRCUMFERENCE * (1 - secondsLeft / total)} />
-        </svg>
-        <div className="ring__center">
-          <span className="ring__time" role="timer" aria-live="off">{formatTime(secondsLeft)}</span>
-          <span className="ring__label">{over ? 'Time is up' : 'remaining'}</span>
+      <Ring secondsLeft={left} total={view.minutes * 60} label="remaining" />
+
+      {view.pendingExtension != null ? (
+        <div className="pending" role="status">
+          <span className="pending__dot" aria-hidden="true" />
+          <span>Waiting for {name} to accept <strong>+{view.pendingExtension} min</strong>…</span>
+          <button type="button" className="btn btn--quiet btn--sm" disabled={busy}
+                  onClick={() => act(async () => {
+                    setAwaiting(false);
+                    return api.post(`/api/sessions/${view.id}/extend/withdraw`);
+                  })}>
+            Withdraw
+          </button>
         </div>
-      </div>
+      ) : answer ? (
+        <div className="session-note">
+          <Alert tone={answer.accepted ? 'success' : 'info'}>
+            {answer.accepted
+              ? `${name} said yes. ${answer.minutes} minutes added.`
+              : `${name} can’t stay longer this time. Your session ends as planned.`}{' '}
+            <button type="button" className="link-btn" onClick={() => setAwaiting(false)}>OK</button>
+          </Alert>
+        </div>
+      ) : null}
 
-      {error && <div className="session-note"><Alert tone="error">{error}</Alert></div>}
-
-      {over ? (
-        <button type="button" className="btn btn--primary btn--lg" disabled={busy} onClick={() => run(end)}>
-          Finish
-        </button>
-      ) : confirming ? (
+      {confirming ? (
         <div className="confirm" role="group" aria-label="End the session?">
-          <p>
-            End the session now?
-            {freeSecondsLeft > 0 && ' You won’t be charged.'}
-          </p>
+          <p>End the session now?{freeLeft > 0 && ' You won’t be charged.'}</p>
           <div className="btn-row">
             <button type="button" className="btn btn--secondary" onClick={() => setConfirming(false)}>
               Keep talking
             </button>
-            <button type="button" className="btn btn--danger" disabled={busy} onClick={() => run(end)}>
+            <button type="button" className="btn btn--danger" disabled={busy}
+                    onClick={() => act(() => api.post(`/api/sessions/${view.id}/end`))}>
               <PhoneOff size={18} aria-hidden="true" />
               End now
             </button>
@@ -167,7 +128,7 @@ function Session() {
       ) : (
         <>
           <div className="btn-row">
-            {extensions.length > 0 && (
+            {extensions.length > 0 && view.pendingExtension == null && (
               <button type="button" className="btn btn--secondary btn--lg" aria-expanded={adding}
                       onClick={() => setAdding((a) => !a)}>
                 <Plus size={18} aria-hidden="true" />
@@ -181,20 +142,23 @@ function Session() {
           </div>
 
           {adding && (
-            <div className="extend" role="group" aria-label="Add time">
-              {extensions.map((m) => (
-                <button key={m} type="button" className="extend__option" disabled={busy}
-                        onClick={() => handleExtend(m)}>
-                  <strong>+{m} min</strong>
-                  <span>{formatPrice(extensionPrice(m))}</span>
-                </button>
-              ))}
+            <div className="extend-box">
+              <div className="extend" role="group" aria-label="Add time">
+                {extensions.map((m) => (
+                  <button key={m} type="button" className="extend__option" disabled={busy}
+                          onClick={() => askForTime(m)}>
+                    <strong>+{m} min</strong>
+                    <span>{formatPrice(extensionPrice(m))}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="muted">{name} will be asked first. You're only charged if they say yes.</p>
             </div>
           )}
 
-          {freeSecondsLeft > 0 && (
+          {freeLeft > 0 && (
             <p className="free-window">
-              Not the right fit? End in the next <strong>{formatTime(freeSecondsLeft)}</strong> and pay nothing.
+              Not the right fit? End in the next <strong>{formatClock(freeLeft)}</strong> and pay nothing.
             </p>
           )}
         </>
@@ -204,6 +168,135 @@ function Session() {
         <Alert>Voice calling is on its way. For now, this screen keeps time for your session.</Alert>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- after
+
+function Summary({ view, done, talkAgain }) {
+  if (view.status === 'cancelled') {
+    return (
+      <div className="center">
+        <header className="page-head">
+          <h1>Session cancelled</h1>
+          <p>No companion joined, so nothing was charged.</p>
+        </header>
+        <button type="button" className="btn btn--primary btn--lg" onClick={() => done('/')}>Back home</button>
+      </div>
+    );
+  }
+
+  const name = view.companion?.name;
+  const talked = secondsTalked(view, Date.parse(view.endedAt));
+  let ending = 'It takes courage to say things out loud.';
+  if (view.endedBy === 'companion') ending = `${name} ended the session.`;
+  if (view.endedBy === 'time') ending = 'Your time is up.';
+
+  return (
+    <div className="center">
+      <span className="summary-icon"><CircleCheck size={32} aria-hidden="true" /></span>
+      <header className="page-head">
+        <h1>Thank you for talking</h1>
+        <p>{ending}</p>
+      </header>
+
+      <div className="card stack">
+        <div className="summary">
+          {name && <div className="summary__row"><span>Companion</span><strong>{name}</strong></div>}
+          <div className="summary__row"><span>Language</span><strong>{view.language}</strong></div>
+          <div className="summary__row">
+            <span>Talked for</span><strong>{talked < 60 ? 'Under a minute' : formatSpan(talked - (talked % 60))}</strong>
+          </div>
+          <div className="summary__row summary__row--total">
+            <span>Charged</span><strong>{formatCents(view.refunded ? 0 : view.amountCents)}</strong>
+          </div>
+        </div>
+        {view.refunded && (
+          <Alert tone="success">
+            You talked for less than {FREE_PERCENT}% of the {view.bookedMinutes} minutes you booked, so this one is
+            free.
+          </Alert>
+        )}
+        <div className="btn-row">
+          {name && (
+            <button type="button" className="btn btn--primary btn--lg" onClick={talkAgain}>
+              Talk to {name} again
+            </button>
+          )}
+          <button type="button" className={`btn btn--lg ${name ? 'btn--secondary' : 'btn--primary'}`}
+                  onClick={() => done('/history')}>
+            See history
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the page
+
+// Follows the booked session on the server: waiting for a companion, live, then a summary.
+function Session() {
+  const { session, finish, askFor } = useSession();
+  const navigate = useNavigate();
+  const id = session.recordId;
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [closed, setClosed] = useState(false);
+
+  const { data: view, setData, error } = usePolling(
+    async () => {
+      const next = await loadSession(id);
+      if (CLOSED.includes(next.status)) setClosed(true);
+      return next;
+    },
+    { enabled: Boolean(id) && !closed && !leaving },
+  );
+  const now = useNow(view?.offset ?? 0);
+
+  // Navigation is a transition, so the cleared booking renders first: show nothing meanwhile
+  // instead of bouncing home.
+  if (leaving) return null;
+  if (!id) return <Navigate to="/" replace />;
+  if (!view) return error ? <Alert tone="error">{error}</Alert> : <p className="muted center" role="status">Connecting…</p>;
+
+  const act = async (action) => {
+    setActionError('');
+    setBusy(true);
+    try {
+      const next = await action();
+      if (next) {
+        setData({ ...next, offset: clockOffset(next) });
+        if (CLOSED.includes(next.status)) setClosed(true);
+      }
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const done = (to) => {
+    setLeaving(true);
+    finish();
+    navigate(to);
+  };
+
+  const talkAgain = () => {
+    setLeaving(true);
+    finish();
+    askFor({ id: view.companion.id, name: view.companion.name });
+    navigate('/');
+  };
+
+  return (
+    <>
+      {actionError && <div className="session-note"><Alert tone="error">{actionError}</Alert></div>}
+      {view.status === 'waiting' && <Waiting view={view} now={now} act={act} busy={busy} />}
+      {view.status === 'active' && <Live view={view} now={now} act={act} busy={busy} />}
+      {CLOSED.includes(view.status) && <Summary view={view} done={done} talkAgain={talkAgain} />}
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
 import RoleSwitch from '../components/RoleSwitch';
@@ -11,6 +11,7 @@ function Signup({ role }) {
   const asListener = role === 'listener';
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState('');
@@ -26,7 +27,7 @@ function Signup({ role }) {
       const { name, email, username, password } = form;
       await signup({ name: name.trim(), email: email.trim(), username: username.trim(), password }, { asListener });
       navigate(asListener ? '/listener-login' : '/login', {
-        state: { notice: 'Account created. You can log in now.' },
+        state: { notice: 'Account created. You can log in now.', from: location.state?.from },
       });
     } catch (err) {
       setError(err.message);

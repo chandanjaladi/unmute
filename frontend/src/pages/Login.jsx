@@ -22,7 +22,7 @@ function Login({ role }) {
     setSubmitting(true);
     try {
       await login(username.trim(), password, { asListener });
-      navigate(location.state?.from || (asListener ? '/account' : '/'), { replace: true });
+      navigate(location.state?.from || (asListener ? '/listen' : '/'), { replace: true });
     } catch (err) {
       setError(err.message);
       setSubmitting(false);

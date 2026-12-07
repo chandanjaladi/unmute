@@ -38,7 +38,9 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `/` | Pick a language (34, searchable) and how long to talk |
 | `/payment` | Session details and demo checkout (no payment taken) |
 | `/speaker-entry` | Optional display name (letters only) before joining |
-| `/session` | Session timer with Add time, end, and a summary (audio calling not built yet) |
+| `/session` | Waiting for a companion, then the live timer (Add time asks the companion), then a summary. Audio calling not built yet |
+| `/listen` | Companions: go available, pick languages, accept requests |
+| `/listen/session/:id` | Companions: the live session; answer requests for more time |
 | `/login`, `/signup` | Accounts for people who want to talk |
 | `/listener-login`, `/listener-signup` | Companion (listener) accounts |
 | `/account` | Name, email and password (logged in) |
@@ -55,8 +57,14 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `GET` / `PUT` | `/api/auth/me` | Current user / update own name and email |
 | `PUT` | `/api/auth/password` | Change password (needs the current one) |
 | `POST` | `/api/auth/logout` | End the session |
-| `GET` / `POST` | `/api/sessions` | Your session history / start a session |
-| `POST` | `/api/sessions/{id}/extend` | Add 5 to 30 minutes |
-| `POST` | `/api/sessions/{id}/end` | End it; free if within the first 5 minutes |
+| `GET` / `POST` | `/api/sessions` | Your sessions (talked or listened) / book one (optional `companionId` to ask for someone again) |
+| `GET` | `/api/sessions/{id}` | Follow a session (both sides poll this) |
+| `POST` | `/api/sessions/{id}/anyone` | Stop waiting for one companion; anyone may take it |
+| `POST` | `/api/sessions/{id}/extend`, `/extend/withdraw` | Ask for 5 to 30 more minutes / take the request back |
+| `POST` | `/api/sessions/{id}/extension` | Companion answers `{"accept": true or false}` |
+| `POST` | `/api/sessions/{id}/end` | End it (cancel if no one joined). Free under 15% of the booked time |
+| `GET` | `/api/listener/dashboard` | Companions: availability, active session, waiting requests |
+| `PUT` | `/api/listener/availability` | Companions: `{"available", "languages"}` |
+| `POST` | `/api/listener/requests/{id}/accept`, `/decline` | Companions: take a request, or decline one made for them |
 
 Every `POST`/`PUT` must send the `XSRF-TOKEN` cookie's value in an `X-XSRF-TOKEN` header.

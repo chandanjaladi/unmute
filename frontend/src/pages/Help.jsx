@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { HeartHandshake, Plus } from 'lucide-react';
 import HelplinePicker from '../components/HelplinePicker';
-import { FREE_MINUTES } from '../session/options';
+import { FREE_PERCENT, formatSpan, freeSeconds } from '../session/options';
 
 const FAQ = [
   {
@@ -18,21 +18,36 @@ const FAQ = [
     q: "What if it doesn't feel right?",
     a: (
       <p>
-        End the session within the first {FREE_MINUTES} minutes and you won't be charged anything. The session
-        screen shows how long you have left to decide.
+        If you talk for less than {FREE_PERCENT}% of the time you booked ({formatSpan(freeSeconds(30))} of a
+        30-minute session), you won't be charged. The session screen shows how long you have left to decide.
+        Cancelling before a companion joins is always free.
       </p>
     ),
   },
   {
     q: 'Can I talk for longer?',
-    a: <p>Yes. Tap “Add time” during a session to add 5, 10 or 15 minutes.</p>,
+    a: (
+      <p>
+        Yes. Tap “Add time” during a session and choose 5, 10 or 15 minutes. Your companion is asked first, and
+        you're only charged if they say yes.
+      </p>
+    ),
+  },
+  {
+    q: 'Can I talk to the same companion again?',
+    a: (
+      <p>
+        Yes. After a session, or from History, choose “Talk to them again”. We ask that companion first. If
+        they're away or can't take it, you can open it to anyone instead.
+      </p>
+    ),
   },
   {
     q: 'Do I need an account?',
     a: (
       <p>
-        No. You can start a session without one. With an account, your past sessions are kept in History.{' '}
-        <Link to="/signup">Create one</Link>.
+        Yes, so we can connect you with a companion and keep your History. Your companion never sees your account,
+        only the name you choose for the session, or “Anonymous”. <Link to="/signup">Create one</Link>.
       </p>
     ),
   },
@@ -40,8 +55,8 @@ const FAQ = [
     q: 'How do I become a companion?',
     a: (
       <p>
-        Companions are the people who listen. <Link to="/listener-signup">Sign up as a companion</Link>, then
-        log in with “I want to listen”.
+        Companions are the people who listen. <Link to="/listener-signup">Sign up as a companion</Link>, log in
+        with “I want to listen”, then switch on “Available to listen” and pick your languages.
       </p>
     ),
   },

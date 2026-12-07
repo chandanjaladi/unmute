@@ -1,52 +1,79 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { History as HistoryIcon } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
+import { useSession } from '../session/SessionContext';
 import { formatCents } from '../session/options';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
-function minutesTalked({ startedAt, endedAt, minutes }) {
-  const start = Date.parse(startedAt);
-  // Never ended (tab closed, say): it ran until its time was up.
+function minutesTalked({ connectedAt, endedAt, minutes }) {
+  if (!connectedAt) return 0;
+  const start = Date.parse(connectedAt);
   const end = endedAt ? Date.parse(endedAt) : Math.min(Date.now(), start + minutes * 60_000);
-  return Math.max(0, Math.round((end - start) / 60_000));
+  return Math.max(0, Math.floor((end - start) / 60_000));
 }
 
-function SessionRow({ item }) {
-  const started = new Date(item.startedAt);
+function Cost({ item }) {
+  if (item.role === 'companion') return null;
+  if (item.status === 'cancelled') return <span>Not charged</span>;
+  if (item.refunded) {
+    return (
+      <>
+        <strong>Free</strong>
+        <span>ended early</span>
+      </>
+    );
+  }
+  return <strong>{formatCents(item.amountCents)}</strong>;
+}
+
+function SessionRow({ item, onTalkAgain }) {
+  const when = new Date(item.requestedAt);
   const talked = minutesTalked(item);
+  const asTalker = item.role === 'talker';
+  const name = asTalker ? item.companion?.name : item.displayName || 'Anonymous';
+
+  let detail;
+  if (item.status === 'cancelled') detail = 'Cancelled before anyone joined';
+  else if (item.status === 'waiting') detail = 'Waiting for a companion';
+  else detail = `${talked < 1 ? 'Under 1' : talked} of ${item.minutes} min`;
+
   return (
     <li className="history-item">
       <div className="history-item__when">
-        <strong>{dateFormat.format(started)}</strong>
-        <span>{timeFormat.format(started)}</span>
+        <strong>{dateFormat.format(when)}</strong>
+        <span>{timeFormat.format(when)}</span>
       </div>
       <div className="history-item__what">
-        <strong>{item.language}</strong>
-        <span>
-          {talked < 1 ? 'Under 1' : talked} of {item.minutes} min
-          {item.displayName ? ` · as ${item.displayName}` : ' · anonymous'}
-        </span>
+        <strong>
+          {item.language}
+          {name && <span className="history-item__who"> · {asTalker ? `with ${name}` : `listened to ${name}`}</span>}
+        </strong>
+        <span>{detail}</span>
+        {asTalker && item.status === 'ended' && item.companion && (
+          <button type="button" className="again-link" onClick={() => onTalkAgain(item)}>
+            <span className={`presence${item.companion.online ? ' presence--on' : ''}`} aria-hidden="true" />
+            Talk to {item.companion.name} again
+            <span className="sr-only">{item.companion.online ? ' (online now)' : ' (away)'}</span>
+          </button>
+        )}
       </div>
       <div className="history-item__cost">
-        {item.refunded ? (
-          <>
-            <strong>Free</strong>
-            <span>ended early</span>
-          </>
-        ) : (
-          <strong>{formatCents(item.amountCents)}</strong>
-        )}
+        <Cost item={item} />
       </div>
     </li>
   );
 }
 
-// Your past sessions, newest first.
+// Your past sessions, newest first: ones you talked in, or, for companions, ones you listened to.
 function History() {
+  const { user } = useAuth();
+  const { session, choose, askFor } = useSession();
+  const navigate = useNavigate();
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
 
@@ -61,6 +88,12 @@ function History() {
     };
   }, []);
 
+  const talkAgain = (item) => {
+    choose(item.language, session.duration);
+    askFor({ id: item.companion.id, name: item.companion.name });
+    navigate('/');
+  };
+
   if (error) return <Alert tone="error">{error}</Alert>;
   if (!items) return <p className="muted center" role="status">Loading your sessions…</p>;
 
@@ -69,20 +102,29 @@ function History() {
       <div className="card empty">
         <span className="empty__icon"><HistoryIcon size={30} aria-hidden="true" /></span>
         <h1 className="title-md">No sessions yet</h1>
-        <p>When you finish a session, it shows up here with how long you talked.</p>
-        <Link to="/" className="btn btn--primary empty__action">Start a session</Link>
+        {user.role === 'listener' ? (
+          <>
+            <p>Sessions you listen to show up here.</p>
+            <Link to="/listen" className="btn btn--primary empty__action">Go to Listen</Link>
+          </>
+        ) : (
+          <>
+            <p>When you finish a session, it shows up here with how long you talked.</p>
+            <Link to="/" className="btn btn--primary empty__action">Start a session</Link>
+          </>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="wide wide--md">
+    <div className="wide--md">
       <header className="page-head page-head--start">
         <h1>History</h1>
         <p>{items.length === 1 ? '1 session' : `${items.length} sessions`}</p>
       </header>
       <ul className="history">
-        {items.map((item) => <SessionRow key={item.id} item={item} />)}
+        {items.map((item) => <SessionRow key={item.id} item={item} onTalkAgain={talkAgain} />)}
       </ul>
     </div>
   );
