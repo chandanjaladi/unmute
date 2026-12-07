@@ -31,6 +31,7 @@
   .ask,
   .request,
   .switch__track,
+  .stats__item,
   .stepper__dot {
     corner-shape: squircle;
   }
@@ -1820,4 +1821,121 @@
   background: var(--surface);
   box-shadow: inset 0 0 0 1.5px var(--clay), var(--shadow-md);
   animation: rise 0.25s var(--ease) both;
+}
+
+/* ==========================================================================
+   Two-column pages: shared details
+   ========================================================================== */
+@media (min-width: 900px) {
+  /* Things that only matter when the side column is hidden. */
+  .mobile-only {
+    display: none;
+  }
+  .split__intro .stepper {
+    justify-content: flex-start;
+  }
+  .split--history {
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    align-items: start;
+  }
+  .split--history .split__intro {
+    position: sticky;
+    top: 96px;
+  }
+}
+
+.page-head--start .empty__icon {
+  margin: 0 auto 18px;
+}
+
+@media (min-width: 900px) {
+  .page-head--start .empty__icon {
+    margin-left: 0;
+  }
+}
+
+.stats {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.stats__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.stats dt {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.stats dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+
+@media (max-width: 899px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 8px;
+  }
+  .stats__item {
+    flex-direction: column-reverse;
+    align-items: center;
+    padding: 12px 8px;
+    text-align: center;
+  }
+  .stats dd {
+    font-size: 18px;
+  }
+}
+
+.helplines__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.helplines__choose {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.helplines__choose:hover {
+  color: var(--moss-strong);
+}
+
+.helplines__mine {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.helplines__item--mine {
+  border-radius: var(--r-sm);
+  background: var(--moss-tint);
+}
+
+/* Inside a two-column page the empty card fills its column. */
+.split__main .empty {
+  max-width: none;
 }

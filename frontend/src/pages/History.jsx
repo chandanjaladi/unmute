@@ -4,8 +4,9 @@ import { History as HistoryIcon } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
+import SplitPage from '../components/SplitPage';
 import { useSession } from '../session/SessionContext';
-import { formatCents } from '../session/options';
+import { formatCents, formatSpan } from '../session/options';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -69,6 +70,30 @@ function SessionRow({ item, onTalkAgain }) {
   );
 }
 
+/** Totals for the summary beside the list: sessions, time together, and how many different people. */
+function Stats({ items, asListener }) {
+  const held = items.filter((i) => i.status === 'ended');
+  const minutes = held.reduce((sum, i) => sum + minutesTalked(i), 0);
+  const people = new Set(
+    held.map((i) => (asListener ? i.displayName || `anonymous-${i.id}` : i.companion?.id)).filter(Boolean),
+  ).size;
+  const rows = [
+    ['Sessions', held.length],
+    [asListener ? 'Time listening' : 'Time talking', minutes ? formatSpan(minutes * 60) : held.length ? 'Under a minute' : 'None yet'],
+    [asListener ? 'People heard' : 'Companions', people],
+  ];
+  return (
+    <dl className="stats">
+      {rows.map(([label, value]) => (
+        <div key={label} className="stats__item">
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // Your past sessions, newest first: ones you talked in, or, for companions, ones you listened to.
 function History() {
   const { user } = useAuth();
@@ -94,15 +119,27 @@ function History() {
     navigate('/');
   };
 
-  if (error) return <Alert tone="error">{error}</Alert>;
-  if (!items) return <p className="muted center" role="status">Loading your sessions…</p>;
+  const asListener = user.role === 'listener';
+  const heading = (
+    <header className="page-head page-head--start">
+      <h1>History</h1>
+      <p>
+        {!items?.length
+          ? asListener ? 'Sessions you listen to are kept here.' : 'Sessions you finish are kept here.'
+          : items.length === 1 ? '1 session' : `${items.length} sessions`}
+      </p>
+    </header>
+  );
 
-  if (items.length === 0) {
-    return (
+  let main;
+  if (error) main = <Alert tone="error">{error}</Alert>;
+  else if (!items) main = <p className="muted center" role="status">Loading your sessions…</p>;
+  else if (items.length === 0) {
+    main = (
       <div className="card empty">
         <span className="empty__icon"><HistoryIcon size={30} aria-hidden="true" /></span>
-        <h1 className="title-md">No sessions yet</h1>
-        {user.role === 'listener' ? (
+        <h2 className="title-md">No sessions yet</h2>
+        {asListener ? (
           <>
             <p>Sessions you listen to show up here.</p>
             <Link to="/listen" className="btn btn--primary empty__action">Go to Listen</Link>
@@ -115,18 +152,26 @@ function History() {
         )}
       </div>
     );
-  }
-
-  return (
-    <div className="wide--md">
-      <header className="page-head page-head--start">
-        <h1>History</h1>
-        <p>{items.length === 1 ? '1 session' : `${items.length} sessions`}</p>
-      </header>
+  } else {
+    main = (
       <ul className="history">
         {items.map((item) => <SessionRow key={item.id} item={item} onTalkAgain={talkAgain} />)}
       </ul>
-    </div>
+    );
+  }
+
+  return (
+    <SplitPage
+      variant="history"
+      aside={
+        <>
+          {heading}
+          {items?.length > 0 && <Stats items={items} asListener={asListener} />}
+        </>
+      }
+    >
+      {main}
+    </SplitPage>
   );
 }
 

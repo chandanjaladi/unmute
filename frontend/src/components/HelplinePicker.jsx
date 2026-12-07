@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, Globe, Search } from 'lucide-react';
+import { Check, ChevronDown, Globe, Search } from 'lucide-react';
 import { HELPLINES, telHref } from '../help/helplines';
+import { chooseCountry, useCountry } from '../locale/country';
 
 const matches = (entry, query) => {
   const q = query.trim().toLowerCase();
@@ -12,9 +13,11 @@ const matches = (entry, query) => {
   );
 };
 
-// A small "Other countries" button that opens a searchable list of emergency and
-// support numbers. `placement="up"` opens it above the button (for the footer).
-export default function HelplinePicker({ placement = 'down', align = 'center' }) {
+// A small button that opens a searchable list of emergency and support numbers by country.
+// Your country comes first, and any row can be set as your country if the guess was wrong.
+// `placement="up"` opens it above the button (for the footer).
+export default function HelplinePicker({ label = 'Other countries', placement = 'down', align = 'center' }) {
+  const country = useCountry();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const rootRef = useRef(null);
@@ -37,14 +40,16 @@ export default function HelplinePicker({ placement = 'down', align = 'center' })
     buttonRef.current?.focus();
   };
 
-  const results = HELPLINES.filter((entry) => matches(entry, query));
+  const results = HELPLINES.filter((entry) => matches(entry, query)).sort(
+    (a, b) => (b.code === country) - (a.code === country),
+  );
 
   return (
     <span className="helplines" ref={rootRef}>
       <button ref={buttonRef} type="button" className="helplines__toggle" aria-expanded={open}
               aria-controls={panelId} onClick={() => setOpen((o) => !o)}>
         <Globe size={14} aria-hidden="true" />
-        Other countries
+        {label}
         <ChevronDown size={14} aria-hidden="true" className="helplines__chevron" />
       </button>
 
@@ -60,19 +65,28 @@ export default function HelplinePicker({ placement = 'down', align = 'center' })
           </label>
 
           <ul className="helplines__list" aria-label="Countries">
-            {results.map(({ country, emergency, support }) => (
-              <li key={country} className="helplines__item">
-                <span className="helplines__country">{country}</span>
+            {results.map(({ code, country: name, emergency, support }) => (
+              <li key={code} className={`helplines__item${code === country ? ' helplines__item--mine' : ''}`}>
+                <span className="helplines__head">
+                  <span className="helplines__country">{name}</span>
+                  {code === country ? (
+                    <span className="helplines__mine"><Check size={13} aria-hidden="true" /> Your country</span>
+                  ) : (
+                    <button type="button" className="helplines__choose" onClick={() => chooseCountry(code)}>
+                      This is my country<span className="sr-only">: {name}</span>
+                    </button>
+                  )}
+                </span>
                 <span className="helplines__numbers">
-                  {emergency.map(({ number, label }) => (
+                  {emergency.map(({ number, label: what }) => (
                     <span key={number}>
                       <a href={telHref(number)} className="helplines__emergency">{number}</a>
-                      {label && <span className="helplines__label"> {label}</span>}
+                      {what && <span className="helplines__label"> {what}</span>}
                     </span>
                   ))}
-                  {support.map(({ name, number }) => (
-                    <span key={name}>
-                      <span className="helplines__label">{name} </span>
+                  {support.map(({ name: line, number }) => (
+                    <span key={line}>
+                      <span className="helplines__label">{line} </span>
                       <a href={telHref(number)}>{number}</a>
                     </span>
                   ))}

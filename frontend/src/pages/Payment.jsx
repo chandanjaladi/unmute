@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CircleDollarSign, CreditCard, HeartHandshake, Wallet } from 'lucide-react';
+import { ArrowLeft, CircleDollarSign, Clock, CreditCard, HeartHandshake, ShieldCheck, Wallet } from 'lucide-react';
+import SplitPage, { Points } from '../components/SplitPage';
 import Stepper from '../components/Stepper';
 import { useSession } from '../session/SessionContext';
 import { FREE_PERCENT, formatPrice, formatSpan, freeSeconds, sessionPrice } from '../session/options';
@@ -22,14 +23,25 @@ function Payment() {
     navigate('/speaker-entry');
   };
 
-  return (
+  const free = `${formatSpan(freeSeconds(session.duration))} of ${session.duration} min`;
+  const aside = (
     <>
       <Link to="/" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Change</Link>
       <Stepper current={2} />
-      <header className="page-head">
+      <header className="page-head page-head--start">
         <h1>Confirm your session</h1>
+        <p>Check the details, then you're one step from talking.</p>
       </header>
+      <Points items={[
+        { Icon: HeartHandshake, title: 'Free if it isn’t right', text: `Talk for less than ${FREE_PERCENT}% of your time (${free}) and pay nothing.` },
+        { Icon: Clock, title: 'More time, if you both want it', text: 'Ask during the session. You’re only charged if your companion says yes.' },
+        { Icon: ShieldCheck, title: 'Nothing is taken today', text: 'This is a demo checkout. No payment is taken.' },
+      ]} />
+    </>
+  );
 
+  return (
+    <SplitPage aside={aside}>
       <div className="card stack">
         <div className="summary">
           <div className="summary__row"><span>Language</span><strong>{session.language}</strong></div>
@@ -55,18 +67,18 @@ function Payment() {
           </div>
         </div>
 
-        <p className="reassure">
+        <p className="reassure mobile-only">
           <HeartHandshake size={18} aria-hidden="true" />
-          Not the right fit? If you talk for less than {FREE_PERCENT}% of your time
-          ({formatSpan(freeSeconds(session.duration))} of {session.duration} min), you won't be charged.
+          Not the right fit? If you talk for less than {FREE_PERCENT}% of your time ({free}), you won't be
+          charged.
         </p>
 
         <button type="button" className="btn btn--primary btn--lg btn--block" onClick={handleConfirm}>
           Confirm
         </button>
-        <p className="muted center">Demo checkout. No payment is taken.</p>
+        <p className="muted center mobile-only">Demo checkout. No payment is taken.</p>
       </div>
-    </>
+    </SplitPage>
   );
 }
 

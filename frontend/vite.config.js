@@ -27,5 +27,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.js',
+    // Same results on every machine: UTC isn't tied to a country, so tests that care set one.
+    env: { TZ: 'UTC' },
   },
 });

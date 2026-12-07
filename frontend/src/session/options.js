@@ -2,47 +2,46 @@
 // Prices mirror backend Pricing.java; the server's amount is the one that counts.
 
 // `native` is the language's own name, shown under the English one and searchable.
+// `code` is its language code, matched against the browser's languages.
 export const LANGUAGES = [
-  // India
-  { name: 'Telugu', native: 'తెలుగు' },
-  { name: 'Hindi', native: 'हिन्दी' },
-  { name: 'English', native: 'English' },
-  { name: 'Tamil', native: 'தமிழ்' },
-  { name: 'Kannada', native: 'ಕನ್ನಡ' },
-  { name: 'Malayalam', native: 'മലയാളം' },
-  { name: 'Bengali', native: 'বাংলা' },
-  { name: 'Marathi', native: 'मराठी' },
-  { name: 'Gujarati', native: 'ગુજરાતી' },
-  { name: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
-  { name: 'Odia', native: 'ଓଡ଼ିଆ' },
-  { name: 'Urdu', native: 'اردو' },
-  { name: 'Assamese', native: 'অসমীয়া' },
-  { name: 'Konkani', native: 'कोंकणी' },
-  { name: 'Maithili', native: 'मैथिली' },
-  { name: 'Sindhi', native: 'سنڌي' },
-  { name: 'Kashmiri', native: 'کٲشُر' },
-  { name: 'Nepali', native: 'नेपाली' },
+  // South Asia
+  { name: 'Telugu', code: 'te', native: 'తెలుగు' },
+  { name: 'Hindi', code: 'hi', native: 'हिन्दी' },
+  { name: 'English', code: 'en', native: 'English' },
+  { name: 'Tamil', code: 'ta', native: 'தமிழ்' },
+  { name: 'Kannada', code: 'kn', native: 'ಕನ್ನಡ' },
+  { name: 'Malayalam', code: 'ml', native: 'മലയാളം' },
+  { name: 'Bengali', code: 'bn', native: 'বাংলা' },
+  { name: 'Marathi', code: 'mr', native: 'मराठी' },
+  { name: 'Gujarati', code: 'gu', native: 'ગુજરાતી' },
+  { name: 'Punjabi', code: 'pa', native: 'ਪੰਜਾਬੀ' },
+  { name: 'Odia', code: 'or', native: 'ଓଡ଼ିଆ' },
+  { name: 'Urdu', code: 'ur', native: 'اردو' },
+  { name: 'Assamese', code: 'as', native: 'অসমীয়া' },
+  { name: 'Konkani', code: 'kok', native: 'कोंकणी' },
+  { name: 'Maithili', code: 'mai', native: 'मैथिली' },
+  { name: 'Sindhi', code: 'sd', native: 'سنڌي' },
+  { name: 'Kashmiri', code: 'ks', native: 'کٲشُر' },
+  { name: 'Nepali', code: 'ne', native: 'नेपाली' },
   // World
-  { name: 'Arabic', native: 'العربية' },
-  { name: 'Chinese (Mandarin)', native: '中文' },
-  { name: 'French', native: 'Français' },
-  { name: 'German', native: 'Deutsch' },
-  { name: 'Indonesian', native: 'Bahasa Indonesia' },
-  { name: 'Italian', native: 'Italiano' },
-  { name: 'Japanese', native: '日本語' },
-  { name: 'Korean', native: '한국어' },
-  { name: 'Portuguese', native: 'Português' },
-  { name: 'Russian', native: 'Русский' },
-  { name: 'Sinhala', native: 'සිංහල' },
-  { name: 'Spanish', native: 'Español' },
-  { name: 'Swahili', native: 'Kiswahili' },
-  { name: 'Tagalog', native: 'Tagalog' },
-  { name: 'Turkish', native: 'Türkçe' },
-  { name: 'Vietnamese', native: 'Tiếng Việt' },
+  { name: 'Arabic', code: 'ar', native: 'العربية' },
+  { name: 'Chinese (Mandarin)', code: 'zh', native: '中文' },
+  { name: 'French', code: 'fr', native: 'Français' },
+  { name: 'German', code: 'de', native: 'Deutsch' },
+  { name: 'Indonesian', code: 'id', native: 'Bahasa Indonesia' },
+  { name: 'Italian', code: 'it', native: 'Italiano' },
+  { name: 'Japanese', code: 'ja', native: '日本語' },
+  { name: 'Korean', code: 'ko', native: '한국어' },
+  { name: 'Portuguese', code: 'pt', native: 'Português' },
+  { name: 'Russian', code: 'ru', native: 'Русский' },
+  { name: 'Sinhala', code: 'si', native: 'සිංහල' },
+  { name: 'Spanish', code: 'es', native: 'Español' },
+  { name: 'Swahili', code: 'sw', native: 'Kiswahili' },
+  { name: 'Tagalog', code: 'tl', native: 'Tagalog' },
+  { name: 'Turkish', code: 'tr', native: 'Türkçe' },
+  { name: 'Vietnamese', code: 'vi', native: 'Tiếng Việt' },
 ];
 
-// Shown as quick picks; everything else is one search away.
-export const POPULAR_LANGUAGES = ['Telugu', 'Hindi', 'English', 'Tamil', 'Kannada', 'Malayalam'];
 
 export const findLanguage = (name) => LANGUAGES.find((l) => l.name === name);
 
@@ -50,7 +49,6 @@ export const DURATIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]; // min
 export const EXTENSIONS = [5, 10, 15]; // minutes that can be added during a session
 export const MAX_TOTAL_MINUTES = 120;
 
-export const DEFAULT_LANGUAGE = 'Telugu';
 export const DEFAULT_DURATION = 30;
 
 // Demo prices: there is no payment processing yet.

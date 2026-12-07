@@ -224,7 +224,7 @@ test('history lists past sessions and offers to talk to the same companion again
   });
   renderAt('/history');
   expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
-  expect(screen.getByText(/with Lena/)).toBeInTheDocument();
+  expect(await screen.findByText(/with Lena/)).toBeInTheDocument();
   expect(screen.getByText('12 of 30 min')).toBeInTheDocument();
   expect(screen.getByText('$6.44')).toBeInTheDocument();
 
@@ -262,12 +262,12 @@ describe('companions', () => {
     });
     renderAt('/listen');
     expect(await screen.findByRole('heading', { name: "You're away" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Telugu' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'English' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Hindi' }));
     expect(sent).toBeUndefined(); // nothing is sent while away
 
     await userEvent.click(screen.getByRole('switch', { name: /Away/ }));
-    expect(sent).toEqual({ available: true, languages: ['Telugu', 'Hindi'] });
+    expect(sent).toEqual({ available: true, languages: ['English', 'Hindi'] });
   });
 
   test('a companion accepts a request and answers a request for more time', async () => {
@@ -340,11 +340,60 @@ test('unknown addresses show a not-found page', async () => {
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
 });
 
-test('help leads with urgent-help numbers', async () => {
-  renderAt('/help');
-  const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
-  expect(within(crisis).getByRole('link', { name: '14416' })).toHaveAttribute('href', 'tel:14416');
-  expect(within(crisis).getByRole('link', { name: '112' })).toHaveAttribute('href', 'tel:112');
+describe('crisis numbers follow where you are', () => {
+  const setLanguages = (tags) => vi.spyOn(navigator, 'languages', 'get').mockReturnValue(tags);
+  afterEach(() => vi.restoreAllMocks());
+
+  test('from the browser language region', async () => {
+    setLanguages(['en-US']);
+    renderAt('/help');
+    const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
+    expect(crisis).toHaveTextContent('in danger in the United States');
+    expect(within(crisis).getByRole('link', { name: '911' })).toHaveAttribute('href', 'tel:911');
+    expect(within(crisis).getByRole('link', { name: '988' })).toHaveAttribute('href', 'tel:988');
+    expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: '911' })).toBeInTheDocument();
+  });
+
+  test('from the time zone, which wins over the language', async () => {
+    setLanguages(['en-US']);
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function resolved() {
+      return { ...real.call(this), timeZone: 'Asia/Kolkata' };
+    });
+    renderAt('/help');
+    const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
+    expect(within(crisis).getByRole('link', { name: '112' })).toHaveAttribute('href', 'tel:112');
+    expect(within(crisis).getByRole('link', { name: '14416' })).toHaveAttribute('href', 'tel:14416');
+  });
+
+  test('when there is no telling, it stays generic, and you can pick your country', async () => {
+    setLanguages(['en']);
+    renderAt('/help');
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent('In crisis? Call your local emergency number.');
+    const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
+    expect(crisis).toHaveTextContent('call your local emergency number now');
+
+    await userEvent.click(within(crisis).getByRole('button', { name: /Find your helpline/ }));
+    const panel = screen.getByRole('dialog', { name: 'Helplines by country' });
+    await userEvent.type(within(panel).getByRole('searchbox', { name: 'Search countries' }), 'zealand');
+    await userEvent.click(within(panel).getByRole('button', { name: /This is my country: New Zealand/ }));
+
+    // Both the footer and the Help card switch, and it's remembered.
+    expect(within(footer).getByRole('link', { name: '111' })).toHaveAttribute('href', 'tel:111');
+    expect(crisis).toHaveTextContent('in danger in New Zealand');
+    expect(localStorage.getItem('unmute_country')).toBe('NZ');
+  });
+});
+
+test('quick language picks follow the browser and the country', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es-MX', 'en']);
+  renderAt('/');
+  const quick = await screen.findByRole('radiogroup', { name: 'Language' });
+  const names = within(quick).getAllByRole('radio').map((r) => r.getAttribute('aria-label'));
+  expect(names.slice(0, 2)).toEqual(['Spanish', 'English']);
+  expect(within(quick).getByRole('radio', { name: 'Spanish' })).toHaveAttribute('aria-checked', 'true');
+  vi.restoreAllMocks();
 });
 
 test('helplines for other countries can be searched', async () => {

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { HeartHandshake, Plus } from 'lucide-react';
+import { CrisisDetails, useHelpline } from '../components/CrisisNumbers';
 import HelplinePicker from '../components/HelplinePicker';
 import { FREE_PERCENT, formatSpan, freeSeconds } from '../session/options';
 
@@ -76,6 +77,7 @@ const FAQ = [
 ];
 
 function Help() {
+  const helpline = useHelpline();
   return (
     <div className="wide split split--help">
       <div className="split__intro">
@@ -87,12 +89,10 @@ function Help() {
           <HeartHandshake size={22} aria-hidden="true" />
           <div>
             <h2 id="crisis-heading">If you need help right now</h2>
-            <p>
-              Unmute isn't an emergency service. If you're in danger, call <a href="tel:112">112</a>, or the free
-              Tele‑MANAS helpline on <a href="tel:14416">14416</a>.
-            </p>
+            <CrisisDetails />
             <p className="crisis__more">
-              Outside India? <HelplinePicker align="start" />
+              {helpline ? 'Somewhere else?' : 'Where are you?'}{' '}
+              <HelplinePicker align="start" label={helpline ? 'Other countries' : 'Find your helpline'} />
             </p>
           </div>
         </section>
