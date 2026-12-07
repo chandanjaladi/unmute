@@ -72,26 +72,36 @@ public class SecurityConfig {
      * @param http                      Spring Security's builder for the rules
      * @param securityContextRepository where the logged-in user is kept between requests (the HTTP session)
      * @param users                     where accounts are stored, to turn away suspended ones
+     * @param h2Console                 {@code spring.h2.console.enabled}: true only in the dev profile
      * @return the finished rules
      * @throws Exception if Spring Security can't build them
      */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             SecurityContextRepository securityContextRepository,
-                                            UserRepository users) throws Exception {
+                                            UserRepository users,
+                                            @Value("${spring.h2.console.enabled:false}") boolean h2Console)
+            throws Exception {
+        if (h2Console) {
+            // Local development only: the H2 console has its own login, posts forms without our CSRF
+            // token, and renders in frames.
+            RequestMatcher console = antMatcher("/h2-console/**");
+            http
+                    .csrf(csrf -> csrf.ignoringRequestMatchers(console))
+                    .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+                    .authorizeHttpRequests(auth -> auth.requestMatchers(console).permitAll());
+        } else {
+            http.headers(headers -> headers.frameOptions(frame -> frame.deny()));
+        }
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-                        .ignoringRequestMatchers(antMatcher("/h2-console/**")))
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .addFilterBefore(new SuspendedAccountFilter(users), AuthorizationFilter.class)
-                // The H2 console renders in frames.
-                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(antMatcher("/h2-console/**")).permitAll()
                         .requestMatchers(antMatchers(PUBLIC_API)).permitAll()
                         .requestMatchers(antMatcher("/api/listener/**")).hasRole("LISTENER")
                         .requestMatchers(antMatcher("/api/admin/**")).hasRole("ADMIN")
