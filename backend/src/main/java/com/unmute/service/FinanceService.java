@@ -181,7 +181,8 @@ public class FinanceService {
      * @return its earnings line for the Earnings page
      */
     private static EarningView earning(TalkSession s) {
-        int minutes = (int) Duration.between(s.getConnectedAt(), s.getEndedAt()).toMinutes();
+        int minutes = s.getConnectedAt() == null || s.getEndedAt() == null ? 0
+                : (int) Duration.between(s.getConnectedAt(), s.getEndedAt()).toMinutes();
         return new EarningView(s.getId(), s.getDisplayName(), s.getLanguage(), minutes, s.getEndedAt(),
                 s.getCompanionEarningsCents() == null ? 0 : s.getCompanionEarningsCents(), s.isRefunded());
     }
