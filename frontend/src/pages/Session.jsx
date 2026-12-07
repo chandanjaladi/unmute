@@ -4,6 +4,7 @@ import { CircleCheck, Headphones, Plus, PhoneOff } from 'lucide-react';
 import { api } from '../api/client';
 import { FeedbackForm, ReportOrBlock } from '../components/AfterSession';
 import Alert from '../components/Alert';
+import CallPanel from '../components/CallPanel';
 import Ring, { secondsLeft, secondsTalked } from '../components/Ring';
 import { clockOffset, usePolling } from '../hooks/usePolling';
 import { useNow } from '../hooks/useNow';
@@ -194,9 +195,7 @@ function Live({ view, now, act, busy }) {
         </>
       )}
 
-      <div className="session-note">
-        <Alert>Voice calling is on its way. For now, this screen keeps time for your session.</Alert>
-      </div>
+      <CallPanel sessionId={view.id} name={name} />
     </div>
   );
 }

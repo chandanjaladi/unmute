@@ -96,8 +96,9 @@ function SessionRow({ item, onTalkAgain }) {
           </button>
         )}
         {item.status === 'ended' && item.connectedAt && (
-          <button type="button" className="report-link" onClick={() => setReporting(true)}>
-            Report<span className="sr-only"> {name} from this session</span>
+          <button type="button" className="report-link" aria-label={`Report ${name} from this session`}
+                  onClick={() => setReporting(true)}>
+            Report
           </button>
         )}
         {reporting && <ReportDialog sessionId={item.id} name={name} onClose={() => setReporting(false)} />}

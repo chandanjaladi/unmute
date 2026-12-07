@@ -4,6 +4,7 @@ import { CircleCheck, PhoneOff } from 'lucide-react';
 import { api } from '../api/client';
 import { FeedbackForm, ReportOrBlock } from '../components/AfterSession';
 import Alert from '../components/Alert';
+import CallPanel from '../components/CallPanel';
 import Ring, { secondsLeft, secondsTalked } from '../components/Ring';
 import { clockOffset, usePolling } from '../hooks/usePolling';
 import { useNow } from '../hooks/useNow';
@@ -158,6 +159,8 @@ function ListenSession() {
           End session
         </button>
       )}
+
+      <CallPanel sessionId={view.id} name={who} />
     </div>
   );
 }

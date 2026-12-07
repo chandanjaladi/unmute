@@ -186,8 +186,9 @@ function BlockedPeople() {
           {blocks.map((b) => (
             <li key={b.id}>
               <span>{b.label}</span>
-              <button type="button" className="btn btn--quiet btn--sm" onClick={() => unblock(b.id)}>
-                Unblock<span className="sr-only"> {b.label}</span>
+              <button type="button" className="btn btn--quiet btn--sm" aria-label={`Unblock ${b.label}`}
+                      onClick={() => unblock(b.id)}>
+                Unblock
               </button>
             </li>
           ))}

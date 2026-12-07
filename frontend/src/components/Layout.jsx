@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Headphones, History, LifeBuoy, ShieldCheck, Wallet } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -25,9 +26,23 @@ export default function Layout() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
   const helpline = useHelpline();
+  const mainRef = useRef(null);
+  const firstPage = useRef(true);
+
+  // After moving to another page, put focus on the new page so keyboard and screen reader users start
+  // there instead of on the link they used. Not on the first page load.
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    mainRef.current?.focus({ preventScroll: true });
+    window.scrollTo?.(0, 0);
+  }, [pathname]);
 
   return (
     <div className="shell">
+      <a href="#main" className="skip-link">Skip to content</a>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="Unmute home">
           <Logo />
@@ -78,7 +93,7 @@ export default function Layout() {
         </nav>
       </header>
 
-      <main className={`page${isSessionScreen(pathname) ? '' : ' page--wide'}`} id="main">
+      <main className={`page${isSessionScreen(pathname) ? '' : ' page--wide'}`} id="main" ref={mainRef} tabIndex={-1}>
         <Outlet />
       </main>
 

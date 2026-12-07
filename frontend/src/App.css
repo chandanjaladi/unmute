@@ -32,6 +32,12 @@
   .request,
   .switch__track,
   .stats__item,
+  .dialog,
+  .option,
+  .feeling__dot,
+  .review-card,
+  .call,
+  .textarea,
   .ledger__row,
   .ledger__icon,
   .bell__panel,
@@ -130,7 +136,7 @@
   height: 30px;
   border-radius: var(--r-sm);
   background: var(--clay-tint);
-  color: var(--clay);
+  color: var(--clay-text);
   font-weight: 600;
   font-size: 14px;
 }
@@ -208,7 +214,7 @@
 .eyebrow {
   display: inline-block;
   margin-bottom: 14px;
-  color: var(--clay);
+  color: var(--clay-text);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -1425,7 +1431,7 @@
 
 .free-window strong {
   font-variant-numeric: tabular-nums;
-  color: var(--clay);
+  color: var(--clay-text);
 }
 
 .summary-icon {
@@ -1790,7 +1796,7 @@
   align-items: center;
   gap: 5px;
   margin-top: 4px;
-  color: var(--clay);
+  color: var(--clay-text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -2127,7 +2133,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: var(--r-pill);
-  background: var(--clay);
+  background: var(--clay-text);
   color: var(--surface);
   font-size: 11px;
   font-weight: 700;
@@ -2216,4 +2222,416 @@
   .nav .nav-link {
     padding: 0 8px;
   }
+}
+
+/* ==========================================================================
+   Forms: checkboxes, text areas, choices
+   ========================================================================== */
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--moss);
+}
+
+.textarea {
+  height: auto;
+  min-height: 72px;
+  padding: 12px 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+select.input {
+  appearance: auto;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.option:has(input:checked) {
+  border-color: var(--moss);
+  background: var(--moss-tint);
+}
+
+.option input {
+  accent-color: var(--moss);
+}
+
+.btn-row--end {
+  justify-content: flex-end;
+}
+
+/* ==========================================================================
+   Dialog
+   ========================================================================== */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(46, 42, 36, 0.38);
+  animation: fade 0.2s ease both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  padding: 22px;
+  overflow-y: auto;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+  animation: rise 0.25s var(--ease) both;
+}
+
+.dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   After a session: feedback, report, block
+   ========================================================================== */
+.after-session {
+  margin-top: 16px;
+  text-align: left;
+}
+
+.feelings {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.feeling {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* The radio stays in the page for keyboards and screen readers; the numbered tile shows the choice. */
+.feeling input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.feeling__dot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-weight: 600;
+  transition: all 0.2s var(--ease);
+}
+
+.feeling__label {
+  color: var(--ink-soft);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.feeling:hover .feeling__dot {
+  border-color: var(--line-strong);
+}
+
+.feeling input:checked + .feeling__dot {
+  border-color: var(--moss);
+  background: var(--moss);
+  color: var(--surface);
+}
+
+.feeling input:focus-visible + .feeling__dot {
+  outline: 3px solid color-mix(in srgb, var(--clay) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.feedback-thanks {
+  color: var(--ink-soft);
+}
+
+.safety-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.safety-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-link {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.report-link:hover {
+  color: var(--danger);
+}
+
+/* ==========================================================================
+   Voice call
+   ========================================================================== */
+.call {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 24px auto 0;
+  padding: 16px 22px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.call__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-soft);
+}
+
+.call__dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--clay);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.call__status--connected .call__dot {
+  background: var(--success);
+  animation: none;
+  box-shadow: 0 0 0 4px var(--success-tint);
+}
+
+.call__mute.is-muted {
+  background: var(--clay-tint);
+  color: #6b3a21;
+}
+
+/* ==========================================================================
+   Companion pledge, blocked people
+   ========================================================================== */
+.pledge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink-soft);
+}
+
+.blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* ==========================================================================
+   Admin review
+   ========================================================================== */
+@media (min-width: 900px) {
+  .split--admin,
+  .split--legal {
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    align-items: start;
+  }
+  .split--admin .split__intro,
+  .split--legal .split__intro {
+    position: sticky;
+    top: 96px;
+  }
+}
+
+.segmented__option[aria-selected='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+}
+
+button.segmented__option {
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.review-card__details {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+
+/* ==========================================================================
+   Terms and privacy; footer links
+   ========================================================================== */
+.legal {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.legal h2 {
+  margin-bottom: 8px;
+  font-size: 20px;
+}
+
+.legal p + p,
+.legal p + ul,
+.legal ul + p {
+  margin-top: 8px;
+}
+
+.legal ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink-soft);
+}
+
+.footer {
+  flex-direction: column;
+}
+
+.footer__crisis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
+.footer__links {
+  display: flex;
+  gap: 16px;
+}
+
+/* ==========================================================================
+   Accessibility helpers
+   ========================================================================== */
+
+/* Hidden until focused with Tab: lets keyboard users jump past the top bar. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--moss);
+  color: var(--surface);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+  color: var(--surface);
+}
+
+/* The page receives focus after navigation; it doesn't need a visible ring for that. */
+.page:focus {
+  outline: none;
 }

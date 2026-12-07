@@ -8,6 +8,22 @@ const apiTarget = process.env.UNMUTE_API || 'http://localhost:8080';
 // The Origin header is rewritten to the backend's own address (as Create React App's proxy did),
 // so the backend treats proxied calls as same-origin whatever port the dev server ends up on.
 const apiProxy = {
+  // Voice call setup: a WebSocket to the backend, with the Origin rewritten the same way.
+  '/ws': {
+    target: apiTarget,
+    ws: true,
+    changeOrigin: true,
+    /**
+     * Rewrites the Origin header of proxied WebSocket upgrades to the backend's own address.
+     *
+     * @param {import('http-proxy').Server} proxy - The proxy Vite created for /ws.
+     */
+    configure: (proxy) => {
+      proxy.on('proxyReqWs', (proxyReq) => {
+        if (proxyReq.getHeader('origin')) proxyReq.setHeader('origin', new URL(apiTarget).origin);
+      });
+    },
+  },
   '/api': {
     target: apiTarget,
     changeOrigin: true,

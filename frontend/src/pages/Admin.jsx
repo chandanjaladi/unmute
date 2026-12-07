@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
@@ -160,26 +160,29 @@ function Admin() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
 
-  /**
-   * Loads the current tab's list.
-   *
-   * @returns {Promise<void>} Resolves once loaded or failed.
-   */
-  const load = useCallback(async () => {
-    try {
-      const path = tab === 'reports'
-        ? `/api/admin/reports?status=${status}`
-        : `/api/admin/companions?status=${status === 'open' ? 'pending' : status}`;
-      setItems(await api.get(path));
-      setError('');
-    } catch (err) {
-      setError(err.message);
-    }
-  }, [tab, status]);
+  const [version, setVersion] = useState(0);
+
+  /** Loads the current list again, after a decision. */
+  const reload = () => setVersion((v) => v + 1);
 
   useEffect(() => {
-    if (user.admin) load();
-  }, [user.admin, load]);
+    if (!user.admin) return undefined;
+    let cancelled = false;
+    const path = tab === 'reports'
+      ? `/api/admin/reports?status=${status}`
+      : `/api/admin/companions?status=${status === 'open' ? 'pending' : status}`;
+    api.get(path)
+      .then((list) => {
+        if (!cancelled) {
+          setItems(list);
+          setError('');
+        }
+      })
+      .catch((err) => !cancelled && setError(err.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [user.admin, tab, status, version]);
 
   if (!user.admin) {
     return (
@@ -251,7 +254,7 @@ function Admin() {
                 <ReportCard key={r.id} report={r}
                             onReviewed={(done) => setItems((list) => list.filter((x) => x.id !== done.id))} />
               ))
-              : items.map((a) => <ApplicationCard key={a.id} application={a} onDecided={load} />)}
+              : items.map((a) => <ApplicationCard key={a.id} application={a} onDecided={reload} />)}
           </ul>
         )}
       </section>
