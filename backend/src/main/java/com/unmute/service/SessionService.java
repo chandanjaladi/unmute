@@ -493,6 +493,10 @@ public class SessionService {
      * @param endedBy "talker", "companion" or "time"
      */
     private void finish(TalkSession session, Instant endedAt, String endedBy) {
+        // Read the start before setting a status: rows from before matching have no status and no
+        // connectedAt, and getConnectedAt() falls back to the booking time only while status is null.
+        // Store it so the start stays known once the row has a status.
+        session.setConnectedAt(session.getConnectedAt());
         session.setStatus(SessionStatus.ENDED);
         session.setEndedAt(endedAt);
         session.setEndedBy(endedBy);

@@ -30,7 +30,6 @@
   .pending,
   .ask,
   .request,
-  .switch__track,
   .stats__item,
   .dialog,
   .option,
@@ -515,9 +514,10 @@
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 12px 14px;
+  padding: 14px 18px;
   border-radius: var(--r-md);
   font-size: 15px;
+  line-height: 1.5;
 }
 
 .alert svg {
@@ -1066,6 +1066,11 @@
 
 .card__title {
   font-size: 20px;
+}
+
+/* A card's title with its one-line description right under it. */
+.card__head .card__title {
+  margin-bottom: 8px;
 }
 
 .promises {
@@ -1690,6 +1695,11 @@
   }
 }
 
+/* Stacked cards on the Listen page (availability, then alerts) get room between them. */
+.split--listen .split__intro > .card + .card {
+  margin-top: 20px;
+}
+
 .switch {
   display: flex;
   align-items: center;
@@ -1704,12 +1714,15 @@
   cursor: pointer;
 }
 
+/* Kept a true pill, not a squircle: the thumb is a circle, and a squircled track pinches
+   its ends so the thumb no longer sits evenly inside it. */
 .switch__track {
   position: relative;
   width: 52px;
   height: 30px;
   flex: none;
   border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--line-strong);
   transition: background 0.25s var(--ease);
 }
@@ -1740,9 +1753,33 @@
   line-height: 1.35;
 }
 
+.switch__text strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.switch__text strong svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+
 .switch__text span {
   color: var(--ink-muted);
   font-size: 14px;
+}
+
+/* A group of switches: closer together than the card's other parts, with a hairline above. */
+.switches {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.switch:disabled {
+  cursor: progress;
 }
 
 .section-title {
