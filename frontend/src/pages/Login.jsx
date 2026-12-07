@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
+import AuthPoints from '../components/AuthPoints';
 import RoleSwitch from '../components/RoleSwitch';
+import SplitPage from '../components/SplitPage';
 
 // role="listener" logs in through the listener endpoint, which only accepts companion accounts.
 function Login({ role }) {
@@ -30,12 +32,17 @@ function Login({ role }) {
   };
 
   return (
-    <>
-      <header className="page-head">
-        <h1>Welcome back</h1>
-        <p>{asListener ? 'Log in to listen.' : 'Log in to talk.'}</p>
-      </header>
-
+    <SplitPage
+      aside={
+        <>
+          <header className="page-head page-head--start">
+            <h1>Welcome back</h1>
+            <p>{asListener ? 'Log in to listen.' : 'Log in to talk.'}</p>
+          </header>
+          <AuthPoints asListener={asListener} />
+        </>
+      }
+    >
       <div className="card">
         <RoleSwitch mode="login" asListener={asListener} />
         <form className="stack" onSubmit={handleSubmit}>
@@ -60,7 +67,7 @@ function Login({ role }) {
       <p className="link-row">
         New here? <Link to={asListener ? '/listener-signup' : '/signup'}>Create an account</Link>
       </p>
-    </>
+    </SplitPage>
   );
 }
 

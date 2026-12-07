@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
+import AuthPoints from '../components/AuthPoints';
 import RoleSwitch from '../components/RoleSwitch';
+import SplitPage from '../components/SplitPage';
 
 const EMPTY = { name: '', email: '', username: '', password: '' };
 
@@ -36,12 +38,17 @@ function Signup({ role }) {
   };
 
   return (
-    <>
-      <header className="page-head">
-        <h1>{asListener ? 'Become a companion' : 'Create your account'}</h1>
-        <p>{asListener ? 'Be a calm voice for someone who needs to be heard.' : 'Optional. You can talk without one.'}</p>
-      </header>
-
+    <SplitPage
+      aside={
+        <>
+          <header className="page-head page-head--start">
+            <h1>{asListener ? 'Become a companion' : 'Create your account'}</h1>
+            <p>{asListener ? 'Be a calm voice for someone who needs to be heard.' : 'Optional. You can talk without one.'}</p>
+          </header>
+          <AuthPoints asListener={asListener} />
+        </>
+      }
+    >
       <div className="card">
         <RoleSwitch mode="signup" asListener={asListener} />
         <form className="stack" onSubmit={handleSubmit}>
@@ -78,7 +85,7 @@ function Signup({ role }) {
       <p className="link-row">
         Already have an account? <Link to={asListener ? '/listener-login' : '/login'}>Log in</Link>
       </p>
-    </>
+    </SplitPage>
   );
 }
 
