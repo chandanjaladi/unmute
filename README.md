@@ -14,7 +14,8 @@ Unmute is a minimal and private web application that allows users to anonymously
    ```
    ./mvnw spring-boot:run
    ```
-   Or run `UnmuteApplication` from IntelliJ with JDK 17 or newer.
+   This turns on the `dev` profile. To run `UnmuteApplication` from IntelliJ (JDK 17 or newer) with
+   the same settings, set Active profiles to `dev` in its run configuration.
 2. **Frontend** (port 3000), from `frontend/`:
    ```
    npm install
@@ -23,7 +24,13 @@ Unmute is a minimal and private web application that allows users to anonymously
 3. Open **http://localhost:3000**. The Vite dev server forwards `/api` calls to the backend.
    If the backend isn't on 8080, start the frontend with `UNMUTE_API=http://localhost:<port>`.
 
-The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/unmute-db`, user `sa`, no password).
+In the `dev` profile the H2 console is at http://localhost:8080/h2-console (JDBC URL
+`jdbc:h2:file:~/unmute-db`, user `sa`, no password). It's off otherwise, because anyone who can
+reach it can read and change the whole database: never run the `dev` profile on a server.
+
+**On a server**, run the packaged jar without the `dev` profile and give it a real database with a
+password, for example with the `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and
+`SPRING_DATASOURCE_PASSWORD` environment variables.
 
 ## Tests
 
@@ -38,7 +45,7 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `/` | Pick a language (34, searchable) and how long to talk |
 | `/payment` | Session details and demo checkout (no payment taken) |
 | `/speaker-entry` | Optional display name (letters only) before joining |
-| `/session` | Waiting for a companion, then the live timer (Add time asks the companion), then a summary. Audio calling not built yet |
+| `/session` | Waiting for a companion, then the live timer (Add time asks the companion), then a summary. The voice call runs browser to browser (WebRTC), with mute |
 | `/listen` | Companions: go available, pick languages, accept requests |
 | `/listen/session/:id` | Companions: the live session; answer requests for more time |
 | `/earnings` | Companions: balance, bank account, transfers, and what each session paid |

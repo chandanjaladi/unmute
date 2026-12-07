@@ -103,6 +103,11 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<configuration>
+					<!-- ./mvnw spring-boot:run is for local work: it turns on the dev profile (H2 console).
+					     A packaged jar doesn't. -->
+					<profiles>
+						<profile>dev</profile>
+					</profiles>
 					<excludes>
 						<exclude>
 							<groupId>org.projectlombok</groupId>
