@@ -15,19 +15,23 @@ public class UnmuteUserDetailsService implements UserDetailsService {
 
     /** Where accounts are stored. */
     private final UserRepository userRepository;
+    /** Who the admins are. */
+    private final Admins admins;
 
     /**
      * Creates the service.
      *
      * @param userRepository where accounts are stored
+     * @param admins         who the admins are
      */
-    public UnmuteUserDetailsService(UserRepository userRepository) {
+    public UnmuteUserDetailsService(UserRepository userRepository, Admins admins) {
         this.userRepository = userRepository;
+        this.admins = admins;
     }
 
     /**
      * Loads an account for a login attempt, with its role as a Spring Security role
-     * ({@code ROLE_SPEAKER} or {@code ROLE_LISTENER}).
+     * ({@code ROLE_SPEAKER} or {@code ROLE_LISTENER}), plus {@code ROLE_ADMIN} for admins.
      *
      * @param username the username typed in
      * @return the account's username, password hash and role
@@ -41,7 +45,9 @@ public class UnmuteUserDetailsService implements UserDetailsService {
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getUsername())
                 .password(user.getPassword())
-                .roles(role.toUpperCase(Locale.ROOT))
+                .roles(admins.isAdmin(user.getUsername())
+                        ? new String[]{role.toUpperCase(Locale.ROOT), "ADMIN"}
+                        : new String[]{role.toUpperCase(Locale.ROOT)})
                 .build();
     }
 }

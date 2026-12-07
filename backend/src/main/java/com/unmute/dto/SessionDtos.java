@@ -102,6 +102,7 @@ public final class SessionDtos {
      * @param lastExtension        the latest answered request for more time, or null
      * @param earningsCents        companion only: what this session pays them (booked so far, or final once ended)
      * @param pendingEarningsCents companion only: what saying yes to the pending request would add
+     * @param myRating             the viewer's own rating of the session (1 to 5), or null if not given
      * @param serverNow            the server's clock, so screens can count down without trusting the device's time
      */
     public record SessionView(
@@ -126,6 +127,7 @@ public final class SessionDtos {
             ExtensionView lastExtension,
             Integer earningsCents,
             Integer pendingEarningsCents,
+            Integer myRating,
             Instant serverNow) {
     }
 

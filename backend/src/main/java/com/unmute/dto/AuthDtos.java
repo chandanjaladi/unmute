@@ -1,6 +1,7 @@
 package com.unmute.dto;
 
 import com.unmute.model.User;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -19,7 +20,8 @@ public final class AuthDtos {
      * @param name     full name, up to 100 characters
      * @param email    email address, unique across accounts
      * @param username 3 to 30 letters, digits, {@code _} or {@code .}; unique across accounts
-     * @param password 8 to 72 characters (BCrypt only uses the first 72 bytes)
+     * @param password    8 to 72 characters (BCrypt only uses the first 72 bytes)
+     * @param acceptTerms must be true: the person agrees to the Terms and the Privacy policy
      */
     public record SignupRequest(
             @NotBlank(message = "Name is required")
@@ -38,7 +40,10 @@ public final class AuthDtos {
 
             @NotBlank(message = "Password is required")
             @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters")
-            String password) {
+            String password,
+
+            @AssertTrue(message = "Please agree to the Terms and the Privacy policy")
+            boolean acceptTerms) {
     }
 
     /**
@@ -84,24 +89,83 @@ public final class AuthDtos {
     }
 
     /**
+     * Continuing as a guest, without an account.
+     *
+     * @param acceptTerms must be true: the person agrees to the Terms and the Privacy policy
+     */
+    public record GuestRequest(
+            @AssertTrue(message = "Please agree to the Terms and the Privacy policy") boolean acceptTerms) {
+    }
+
+    /**
+     * Asking for a password reset link.
+     *
+     * @param email the account's email address
+     */
+    public record ForgotPasswordRequest(
+            @NotBlank(message = "Enter your email address")
+            @Email(message = "Email is not valid")
+            String email) {
+    }
+
+    /**
+     * Setting a new password with a reset link.
+     *
+     * @param token       the token from the emailed link
+     * @param newPassword the new password, 8 to 72 characters
+     */
+    public record ResetPasswordRequest(
+            @NotBlank(message = "This reset link is incomplete") String token,
+
+            @NotBlank(message = "Enter a new password")
+            @Size(min = 8, max = 72, message = "New password must be 8 to 72 characters")
+            String newPassword) {
+    }
+
+    /**
      * What the API returns for a user: never includes the password.
      *
-     * @param id       the account's id
-     * @param name     full name
-     * @param email    email address
-     * @param username username
-     * @param role     "speaker" or "listener"
+     * @param id              the account's id
+     * @param name            full name
+     * @param email           email address; null for guests
+     * @param username        username
+     * @param role            "speaker" or "listener"
+     * @param guest           true for guest accounts
+     * @param admin           true for admins, who review reports and approve companions
+     * @param companionStatus companions only: "pending", "approved" or "declined"; null for others
+     * @param pledged         companions only: whether they've taken the companion pledge
+     * @param emailAlerts     companions only: whether they're emailed when asked for while away
      */
-    public record UserResponse(Long id, String name, String email, String username, String role) {
+    public record UserResponse(Long id, String name, String email, String username, String role,
+                               boolean guest, boolean admin, String companionStatus, boolean pledged,
+                               boolean emailAlerts) {
 
         /**
-         * Builds the response for an account.
+         * Builds the response for an account that isn't an admin.
          *
          * @param user the account
          * @return its public details
          */
         public static UserResponse from(User user) {
-            return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getUsername(), user.getRole());
+            return from(user, false);
+        }
+
+        /**
+         * Builds the response for an account.
+         *
+         * @param user  the account
+         * @param admin whether it's an admin
+         * @return its public details
+         */
+        public static UserResponse from(User user, boolean admin) {
+            String status = null;
+            if (user.isListener()) {
+                status = user.isApprovedCompanion() ? "approved"
+                        : user.getCompanionStatus().name().toLowerCase(java.util.Locale.ROOT);
+            }
+            return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getUsername(),
+                    user.getRole(), user.isGuest(), admin, status, user.getPledgedAt() != null,
+                    Boolean.TRUE.equals(user.getEmailAlerts()));
         }
     }
 

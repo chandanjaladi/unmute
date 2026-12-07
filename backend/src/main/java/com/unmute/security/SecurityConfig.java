@@ -1,5 +1,6 @@
 package com.unmute.security;
 
+import com.unmute.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -48,13 +50,20 @@ public class SecurityConfig {
     public SecurityConfig() {
     }
 
-    /** API endpoints anyone may call without logging in: getting a CSRF token, signing up and logging in. */
+    /**
+     * API endpoints anyone may call without logging in: getting a CSRF token, signing up, logging in,
+     * continuing as a guest, resetting a password, and the public app settings.
+     */
     static final String[] PUBLIC_API = {
             "/api/auth/csrf",
             "/api/auth/signup",
             "/api/auth/listener-signup",
             "/api/auth/login",
             "/api/auth/listener-login",
+            "/api/auth/guest",
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password",
+            "/api/config",
     };
 
     /**
@@ -62,12 +71,14 @@ public class SecurityConfig {
      *
      * @param http                      Spring Security's builder for the rules
      * @param securityContextRepository where the logged-in user is kept between requests (the HTTP session)
+     * @param users                     where accounts are stored, to turn away suspended ones
      * @return the finished rules
      * @throws Exception if Spring Security can't build them
      */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                            SecurityContextRepository securityContextRepository) throws Exception {
+                                            SecurityContextRepository securityContextRepository,
+                                            UserRepository users) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf
@@ -75,6 +86,7 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                         .ignoringRequestMatchers(antMatcher("/h2-console/**")))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
+                .addFilterBefore(new SuspendedAccountFilter(users), AuthorizationFilter.class)
                 // The H2 console renders in frames.
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
@@ -82,6 +94,7 @@ public class SecurityConfig {
                         .requestMatchers(antMatcher("/h2-console/**")).permitAll()
                         .requestMatchers(antMatchers(PUBLIC_API)).permitAll()
                         .requestMatchers(antMatcher("/api/listener/**")).hasRole("LISTENER")
+                        .requestMatchers(antMatcher("/api/admin/**")).hasRole("ADMIN")
                         .requestMatchers(antMatcher("/api/**")).authenticated()
                         .anyRequest().permitAll())
                 // API clients get a 401, not a redirect to a login page.

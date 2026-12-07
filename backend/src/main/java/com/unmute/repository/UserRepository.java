@@ -7,6 +7,9 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.unmute.model.CompanionStatus;
+
+import java.util.List;
 import java.util.Optional;
 
 /** Reads and saves user accounts. Spring Data writes the implementation. */
@@ -19,6 +22,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * @return the account, or empty if there is none
      */
     Optional<User> findByUsername(String username);
+
+    /**
+     * Accounts of one role with one companion status, for the admin's application list.
+     *
+     * @param role   the role, normally {@link User#ROLE_LISTENER}
+     * @param status the companion status
+     * @return the accounts, oldest first
+     */
+    List<User> findByRoleAndCompanionStatusOrderByIdAsc(String role, CompanionStatus status);
+
+    /**
+     * Finds an account by its email address, ignoring case.
+     *
+     * @param email the email address
+     * @return the account, or empty if there is none
+     */
+    Optional<User> findByEmailIgnoreCase(String email);
 
     /**
      * Checks whether an email address is already used by any account.

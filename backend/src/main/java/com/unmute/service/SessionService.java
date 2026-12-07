@@ -6,9 +6,12 @@ import com.unmute.model.Notification;
 import com.unmute.model.SessionStatus;
 import com.unmute.model.TalkSession;
 import com.unmute.model.User;
+import com.unmute.repository.BlockRepository;
+import com.unmute.repository.FeedbackRepository;
 import com.unmute.repository.NotificationRepository;
 import com.unmute.repository.TalkSessionRepository;
 import com.unmute.repository.UserRepository;
+import com.unmute.safety.RateLimiter;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,12 +38,23 @@ public class SessionService {
     /** No session runs longer than this, extensions included. */
     public static final int MAX_TOTAL_MINUTES = 120;
 
+    /** Sessions one talker may book per hour. */
+    static final int BOOKINGS_PER_HOUR = 30;
+
     /** Where sessions are stored. */
     private final TalkSessionRepository sessions;
     /** Where accounts are stored. */
     private final UserRepository users;
     /** Where notifications are stored. */
     private final NotificationRepository notifications;
+    /** Where blocks are stored, so blocked pairs are never matched. */
+    private final BlockRepository blocks;
+    /** Where feedback is stored, to show people their own rating. */
+    private final FeedbackRepository feedback;
+    /** Limits how often talkers can book. */
+    private final RateLimiter rateLimiter;
+    /** Tells away companions they were asked for, beyond the in-app bell. */
+    private final AwayAlerts awayAlerts;
     /** The clock "now" is read from. */
     private final Clock clock;
 
@@ -50,13 +64,23 @@ public class SessionService {
      * @param sessions      where sessions are stored
      * @param users         where accounts are stored
      * @param notifications where notifications are stored
+     * @param blocks        where blocks are stored
+     * @param feedback      where feedback is stored
+     * @param rateLimiter   limits how often talkers can book
+     * @param awayAlerts    tells away companions they were asked for, by push and email
      * @param clock         the clock "now" is read from
      */
     public SessionService(TalkSessionRepository sessions, UserRepository users,
-                          NotificationRepository notifications, Clock clock) {
+                          NotificationRepository notifications, BlockRepository blocks,
+                          FeedbackRepository feedback, RateLimiter rateLimiter, AwayAlerts awayAlerts,
+                          Clock clock) {
         this.sessions = sessions;
         this.users = users;
         this.notifications = notifications;
+        this.blocks = blocks;
+        this.feedback = feedback;
+        this.rateLimiter = rateLimiter;
+        this.awayAlerts = awayAlerts;
         this.clock = clock;
     }
 
@@ -91,7 +115,8 @@ public class SessionService {
      * @param body     what to book
      * @return the new session, waiting
      * @throws ApiException 403 for companion accounts, 409 if the talker already has a session open,
-     *                      400 if the requested companion isn't one they've talked with
+     *                      400 if the requested companion isn't one they've talked with or either has
+     *                      blocked the other, 429 after too many bookings in an hour
      */
     public SessionView start(String username, StartSessionRequest body) {
         User owner = user(username);
@@ -101,12 +126,16 @@ public class SessionService {
         if (sessions.hasOpenSession(owner)) {
             throw ApiException.conflict("You already have a session open");
         }
+        rateLimiter.check("book:" + owner.getId(), BOOKINGS_PER_HOUR, Duration.ofHours(1));
         User requested = null;
         if (body.companionId() != null) {
             requested = users.findById(body.companionId()).filter(User::isListener).orElse(null);
             if (requested == null
                     || !sessions.existsByOwnerAndListenerAndStatus(owner, requested, SessionStatus.ENDED)) {
                 throw ApiException.badRequest("You can only ask again for a companion you've talked with");
+            }
+            if (blocks.existsBetween(owner, requested)) {
+                throw ApiException.badRequest("That companion isn't available. Choose anyone instead.");
             }
         }
         String name = body.displayName() == null ? "" : body.displayName().trim();
@@ -131,6 +160,7 @@ public class SessionService {
                     .session(session)
                     .createdAt(now)
                     .build());
+            awayAlerts.askedForYou(requested, session);
         }
         return view(session, owner);
     }
@@ -267,10 +297,14 @@ public class SessionService {
      * @param username the caller's username
      * @param body     available or not, and the languages
      * @return the saved availability
-     * @throws ApiException 403 for non-companions, 400 if going available with no languages
+     * @throws ApiException 403 for non-companions, or for companions not yet approved going available;
+     *                      400 if going available with no languages
      */
     public AvailabilityView setAvailability(String username, AvailabilityRequest body) {
         User me = listener(username);
+        if (body.available() && !me.isApprovedCompanion()) {
+            throw ApiException.forbidden("You can go available once your companion application is approved.");
+        }
         TreeSet<String> languages = new TreeSet<>();
         if (body.languages() != null) {
             body.languages().forEach(l -> languages.add(l.trim()));
@@ -307,11 +341,11 @@ public class SessionService {
         });
 
         Long activeId = activeSessionOf(me);
-        boolean available = Boolean.TRUE.equals(me.getAvailable());
+        boolean available = Boolean.TRUE.equals(me.getAvailable()) && me.isApprovedCompanion();
         // Open requests only reach companions who are available; ones made for you by name
         // reach you even while you're away.
         List<TalkSession> waiting;
-        if (activeId != null) {
+        if (activeId != null || !me.isApprovedCompanion()) {
             waiting = List.of();
         } else if (available && !me.getLanguages().isEmpty()) {
             waiting = sessions.findRequestsFor(me, me.getLanguages(), freshSince);
@@ -331,11 +365,14 @@ public class SessionService {
      * @param username the caller's username
      * @param id       the session
      * @return the session, now active
-     * @throws ApiException 403 for non-companions, 409 if they're already in a session, the request
-     *                      isn't theirs to take, or someone else got it first
+     * @throws ApiException 403 for non-companions and companions not yet approved, 409 if they're
+     *                      already in a session, the request isn't theirs to take, or someone else got it first
      */
     public SessionView accept(String username, Long id) {
         User me = listener(username);
+        if (!me.isApprovedCompanion()) {
+            throw ApiException.forbidden("You can take sessions once your companion application is approved.");
+        }
         if (activeSessionOf(me) != null) {
             throw ApiException.conflict("Finish your current session first");
         }
@@ -403,14 +440,14 @@ public class SessionService {
 
     /**
      * Whether a companion may take a request: one made for them by name (even while away), or an open
-     * one in a language they speak while available.
+     * one in a language they speak while available. Never when either has blocked the other.
      *
      * @param s  the session
      * @param me the companion
      * @return true if they may take it
      */
     private boolean canTake(TalkSession s, User me) {
-        if (s.getStatus() != SessionStatus.WAITING) {
+        if (s.getStatus() != SessionStatus.WAITING || blocks.existsBetween(s.getOwner(), me)) {
             return false;
         }
         if (s.getRequestedListener() != null) {
@@ -613,6 +650,7 @@ public class SessionService {
                 last,
                 earnings,
                 pendingEarnings,
+                feedback.findBySessionAndAuthor(s, viewer).map(f -> f.getRating()).orElse(null),
                 now());
     }
 }
