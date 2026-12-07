@@ -72,6 +72,10 @@ public final class SessionDtos {
             boolean requestDeclined,
             Integer pendingExtension,
             ExtensionView lastExtension,
+            /** Companion only: what this session pays them (so far booked, or final once ended). */
+            Integer earningsCents,
+            /** Companion only: what saying yes to the pending request for more time would add. */
+            Integer pendingEarningsCents,
             /** The server's clock, so screens can count down without trusting the device's time. */
             Instant serverNow) {
     }
@@ -88,7 +92,7 @@ public final class SessionDtos {
 
     /** A waiting request, as shown to a companion who could take it. */
     public record RequestView(Long id, String language, int minutes, String displayName,
-                              Instant requestedAt, boolean direct) {
+                              Instant requestedAt, boolean direct, int earningsCents) {
     }
 
     public record ListenerDashboard(boolean available, Set<String> languages, Long activeSessionId,

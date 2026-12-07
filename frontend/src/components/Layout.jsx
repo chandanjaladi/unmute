@@ -1,8 +1,9 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Headphones, History, LifeBuoy } from 'lucide-react';
+import { Headphones, History, LifeBuoy, Wallet } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { CrisisLine, useHelpline } from './CrisisNumbers';
 import HelplinePicker from './HelplinePicker';
+import NotificationBell from './NotificationBell';
 import Logo from './Logo';
 
 // One bar, always visible: logo goes home, then Help, History (when logged in), and your account.
@@ -27,10 +28,16 @@ export default function Layout() {
             <span className="nav-link__label">Help</span>
           </NavLink>
           {user?.role === 'listener' && (
-            <NavLink to="/listen" className="nav-link">
-              <Headphones size={18} aria-hidden="true" />
-              <span className="nav-link__label">Listen</span>
-            </NavLink>
+            <>
+              <NavLink to="/listen" className="nav-link">
+                <Headphones size={18} aria-hidden="true" />
+                <span className="nav-link__label">Listen</span>
+              </NavLink>
+              <NavLink to="/earnings" className="nav-link">
+                <Wallet size={18} aria-hidden="true" />
+                <span className="nav-link__label">Earnings</span>
+              </NavLink>
+            </>
           )}
           {user && (
             <NavLink to="/history" className="nav-link">
@@ -38,6 +45,7 @@ export default function Layout() {
               <span className="nav-link__label">History</span>
             </NavLink>
           )}
+          {user?.role === 'listener' && <NotificationBell />}
           {!loading &&
             (user ? (
               <NavLink to="/account" className="nav-link" aria-label={`Account: ${user.name || user.username}`}>

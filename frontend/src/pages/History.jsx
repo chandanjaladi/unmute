@@ -19,7 +19,15 @@ function minutesTalked({ connectedAt, endedAt, minutes }) {
 }
 
 function Cost({ item }) {
-  if (item.role === 'companion') return null;
+  if (item.role === 'companion') {
+    if (item.status !== 'ended') return null;
+    return (
+      <>
+        <strong>+{formatCents(item.earningsCents ?? 0)}</strong>
+        <span>earned</span>
+      </>
+    );
+  }
   if (item.status === 'cancelled') return <span>Not charged</span>;
   if (item.refunded) {
     return (

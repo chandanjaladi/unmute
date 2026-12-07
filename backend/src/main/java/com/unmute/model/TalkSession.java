@@ -90,6 +90,9 @@ public class TalkSession {
     @Column(nullable = false)
     private int amountCents;
 
+    /** What the companion earned, set when the session ends. */
+    private Integer companionEarningsCents;
+
     /** True when nothing is charged: cancelled, or ended inside the free window. */
     @Column(nullable = false)
     private boolean refunded;
