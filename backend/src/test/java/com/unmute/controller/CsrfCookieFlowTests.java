@@ -26,12 +26,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class CsrfCookieFlowTests {
 
+    /** Creates the test class; JUnit does this. */
+    CsrfCookieFlowTests() {
+    }
+
+    /** Sends requests to the app without a real server. */
     @Autowired
     MockMvc mvc;
 
+    /** Where accounts are stored. */
     @Autowired
     UserRepository userRepository;
 
+    /**
+     * The XSRF-TOKEN cookie the server sets is accepted when sent back in the X-XSRF-TOKEN header, and a forged token is refused.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void csrfCookieFromServerIsAcceptedInHeader() throws Exception {
         userRepository.deleteAll();

@@ -16,6 +16,12 @@ const PROMISES = [
   { Icon: Clock, title: 'Your pace', text: 'Talk 5 to 60 minutes, and add more time whenever you need it.' },
 ];
 
+/**
+ * Step 1, Choose: the language and how long to talk, beside a few reassuring points. Companions are
+ * sent to their Listen page instead.
+ *
+ * @returns {import('react').ReactElement} The home page.
+ */
 function Home() {
   const { user } = useAuth();
   const { session, choose, askFor } = useSession();
@@ -23,6 +29,11 @@ function Home() {
   const [language, setLanguage] = useState(session.language);
   const [duration, setDuration] = useState(session.duration);
 
+  /**
+   * Saves the choice and goes on to Confirm.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   */
   const handleSubmit = (e) => {
     e.preventDefault();
     choose(language, duration);

@@ -11,6 +11,11 @@ const apiProxy = {
   '/api': {
     target: apiTarget,
     changeOrigin: true,
+    /**
+     * Rewrites the Origin header of proxied requests to the backend's own address.
+     *
+     * @param {import('http-proxy').Server} proxy - The proxy Vite created for /api.
+     */
     configure: (proxy) => {
       proxy.on('proxyReq', (proxyReq) => {
         if (proxyReq.getHeader('origin')) proxyReq.setHeader('origin', new URL(apiTarget).origin);

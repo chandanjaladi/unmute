@@ -85,6 +85,12 @@ const FAQ = [
   },
 ];
 
+/**
+ * Help: crisis numbers for where the person is (with a way to find other countries' numbers), then
+ * answers to common questions.
+ *
+ * @returns {import('react').ReactElement} The help page.
+ */
 function Help() {
   const helpline = useHelpline();
   return (

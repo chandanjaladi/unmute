@@ -1,7 +1,14 @@
 import { Link } from 'react-router-dom';
 import { Headphones, MessageCircle } from 'lucide-react';
 
-// "I want to talk | I want to listen" toggle at the top of the login and sign-up pages.
+/**
+ * The "I want to talk | I want to listen" switch at the top of the login and sign-up pages.
+ *
+ * @param {object} props
+ * @param {'login' | 'signup'} props.mode - Which pair of pages to switch between.
+ * @param {boolean} props.asListener - Whether the companion side is the current one.
+ * @returns {import('react').ReactElement} The switch.
+ */
 export default function RoleSwitch({ mode, asListener }) {
   const talkPath = mode === 'login' ? '/login' : '/signup';
   const listenPath = mode === 'login' ? '/listener-login' : '/listener-signup';

@@ -29,62 +29,115 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/**
+ * Tests for talk sessions end to end: booking, matching with companions, more time, ending and what
+ * it costs, asking for the same companion again, notifications, earnings and transfers. A clock the
+ * tests control stands in for real time.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 class SessionControllerTests {
 
+    /** Creates the test class; JUnit does this. */
+    SessionControllerTests() {
+    }
+
+    /** The moment every test starts at. */
     static final Instant T0 = Instant.parse("2026-12-01T10:00:00Z");
+    /** What a 30-minute session costs, in cents: six 5-minute blocks plus the service fee. */
     static final int PRICE_30 = 6 * 99 + 50;
 
+    /** Sends requests to the app without a real server. */
     @Autowired
     MockMvc mvc;
 
+    /** Where accounts are stored. */
     @Autowired
     UserRepository users;
 
+    /** Where sessions are stored. */
     @Autowired
     TalkSessionRepository sessions;
 
+    /** Where notifications are stored. */
     @Autowired
     NotificationRepository notifications;
 
+    /** Where transfers are stored. */
     @Autowired
     PayoutRepository payouts;
 
+    /** Where payout accounts are stored. */
     @Autowired
     BankAccountRepository banks;
 
+    /** The app's clock, replaced by an {@link AdjustableClock} the tests move. */
     @TestBean
     Clock clock;
 
+    /**
+     * Supplies the replacement clock for {@link #clock}.
+     *
+     * @return a new adjustable clock set to {@link #T0}
+     */
     static Clock clock() {
         return new AdjustableClock();
     }
 
     /** A clock the tests can move. */
     static class AdjustableClock extends Clock {
+
+        /** Creates the clock at {@link #T0}. */
+        AdjustableClock() {
+        }
+
+        /** The time the clock reads; tests set it. */
         volatile Instant now = T0;
 
+        /**
+         * The clock's time zone.
+         *
+         * @return UTC
+         */
         @Override
         public ZoneId getZone() {
             return ZoneOffset.UTC;
         }
 
+        /**
+         * The same clock in another zone; this test clock ignores zones.
+         *
+         * @param zone the zone asked for
+         * @return this clock
+         */
         @Override
         public Clock withZone(ZoneId zone) {
             return this;
         }
 
+        /**
+         * The current time as set by the test.
+         *
+         * @return the time
+         */
         @Override
         public Instant instant() {
             return now;
         }
     }
 
-    MockHttpSession alice; // books sessions
-    MockHttpSession lena;  // companion, Telugu and Hindi
-    MockHttpSession leo;   // companion, Telugu
+    /** Alice's login: she books sessions. */
+    MockHttpSession alice;
+    /** Lena's login: a companion who listens in Telugu and Hindi. */
+    MockHttpSession lena;
+    /** Leo's login: a companion who listens in Telugu. */
+    MockHttpSession leo;
 
+    /**
+     * Starts each test at {@link #T0} with fresh accounts: Alice, and Lena and Leo available.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @BeforeEach
     void setUp() throws Exception {
         clearAll();
@@ -97,12 +150,14 @@ class SessionControllerTests {
         available(leo, "Telugu");
     }
 
+    /** Clears what each test made, because other test classes delete the accounts it points at. */
     @AfterEach
     void cleanUp() {
         // Other test classes delete users, which all of these point at.
         clearAll();
     }
 
+    /** Deletes notifications, transfers, bank accounts and sessions, in an order the foreign keys allow. */
     private void clearAll() {
         notifications.deleteAll();
         payouts.deleteAll();
@@ -112,14 +167,34 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ helpers
 
+    /**
+     * Sets the app's clock.
+     *
+     * @param instant the time it should read
+     */
     private void at(Instant instant) {
         ((AdjustableClock) clock).now = instant;
     }
 
+    /**
+     * Sets the app's clock to some time after {@link #T0}.
+     *
+     * @param d how long after
+     */
     private void after(Duration d) {
         at(T0.plus(d));
     }
 
+    /**
+     * Signs up an account and logs it in.
+     *
+     * @param signup   the sign-up endpoint, for talking or for companions
+     * @param login    the matching login endpoint
+     * @param username the username; the email is made from it
+     * @param name     the full name
+     * @return the logged-in session, to send with later requests
+     * @throws Exception if a request to the app fails
+     */
     private MockHttpSession account(String signup, String login, String username, String name) throws Exception {
         mvc.perform(post(signup).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -132,6 +207,13 @@ class SessionControllerTests {
                 .andReturn().getRequest().getSession(false);
     }
 
+    /**
+     * Makes a companion available in some languages.
+     *
+     * @param who       the companion's login
+     * @param languages the languages they listen in
+     * @throws Exception if a request to the app fails
+     */
     private void available(MockHttpSession who, String... languages) throws Exception {
         mvc.perform(put("/api/listener/availability").session(who).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -139,14 +221,40 @@ class SessionControllerTests {
                 .andExpect(status().isOk());
     }
 
+    /**
+     * Sends a POST with a JSON body and a CSRF token.
+     *
+     * @param who  whose login to send the request with
+     * @param path the endpoint
+     * @param json the body
+     * @return the response, to check
+     * @throws Exception if a request to the app fails
+     */
     private ResultActions postJson(MockHttpSession who, String path, String json) throws Exception {
         return mvc.perform(post(path).session(who).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
+    /**
+     * Sends a POST with no body and a CSRF token.
+     *
+     * @param who  whose login to send the request with
+     * @param path the endpoint
+     * @return the response, to check
+     * @throws Exception if a request to the app fails
+     */
     private ResultActions postEmpty(MockHttpSession who, String path) throws Exception {
         return mvc.perform(post(path).session(who).with(csrf()));
     }
 
+    /**
+     * Alice books a session, sharing the name "Asha".
+     *
+     * @param language    the language
+     * @param minutes     how long
+     * @param companionId a companion to ask for by name, or null for anyone
+     * @return the new session's id
+     * @throws Exception if a request to the app fails
+     */
     private long book(String language, int minutes, Long companionId) throws Exception {
         String body = postJson(alice, "/api/sessions", """
                 {"language":"%s","minutes":%d,"displayName":"Asha","companionId":%s}
@@ -156,23 +264,56 @@ class SessionControllerTests {
         return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
 
+    /**
+     * Alice books a Telugu session open to anyone.
+     *
+     * @param minutes how long
+     * @return the new session's id
+     * @throws Exception if a request to the app fails
+     */
     private long book(int minutes) throws Exception {
         return book("Telugu", minutes, null);
     }
 
+    /**
+     * Reads a companion's Listen page data, which also counts as them checking in.
+     *
+     * @param who the companion's login
+     * @return the response, to check
+     * @throws Exception if a request to the app fails
+     */
     private ResultActions dashboard(MockHttpSession who) throws Exception {
         return mvc.perform(get("/api/listener/dashboard").session(who));
     }
 
+    /**
+     * Reads a session as one of its people sees it.
+     *
+     * @param who  whose login to send the request with
+     * @param id  the session
+     * @return the response, to check
+     * @throws Exception if a request to the app fails
+     */
     private ResultActions view(MockHttpSession who, long id) throws Exception {
         return mvc.perform(get("/api/sessions/" + id).session(who));
     }
 
+    /**
+     * Looks up a companion's account id.
+     *
+     * @param username their username
+     * @return their id
+     */
     private long companionId(String username) {
         return users.findByUsername(username).orElseThrow().getId();
     }
 
-    /** A 30-minute session Lena took at T0. */
+    /**
+     * Alice books a 30-minute session and Lena accepts it at {@link #T0}.
+     *
+     * @return the session's id
+     * @throws Exception if a request to the app fails
+     */
     private long activeWithLena() throws Exception {
         long id = book(30);
         postEmpty(lena, "/api/listener/requests/" + id + "/accept").andExpect(status().isOk());
@@ -181,6 +322,11 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ matching
 
+    /**
+     * A booking waits until a companion accepts it.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aBookingWaitsUntilACompanionAcceptsIt() throws Exception {
         long id = book(30);
@@ -212,6 +358,11 @@ class SessionControllerTests {
         dashboard(lena).andExpect(jsonPath("$.activeSessionId").value(id));
     }
 
+    /**
+     * Only companions who speak the language see the request.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void onlyCompanionsWhoSpeakTheLanguageSeeTheRequest() throws Exception {
         book("Hindi", 30, null);
@@ -219,6 +370,11 @@ class SessionControllerTests {
         dashboard(leo).andExpect(jsonPath("$.requests", hasSize(0)));
     }
 
+    /**
+     * Companions who are away see nothing.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void companionsWhoAreAwaySeeNothing() throws Exception {
         book(30);
@@ -228,6 +384,11 @@ class SessionControllerTests {
         dashboard(leo).andExpect(jsonPath("$.requests", hasSize(0)));
     }
 
+    /**
+     * Going available needs a language.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void goingAvailableNeedsALanguage() throws Exception {
         mvc.perform(put("/api/listener/availability").session(leo).with(csrf())
@@ -236,6 +397,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.message").value("Pick at least one language you can listen in"));
     }
 
+    /**
+     * Only one companion gets the session.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void onlyOneCompanionGetsTheSession() throws Exception {
         long id = book(30);
@@ -243,6 +409,11 @@ class SessionControllerTests {
         postEmpty(leo, "/api/listener/requests/" + id + "/accept").andExpect(status().isConflict());
     }
 
+    /**
+     * A request nobody is watching is dropped.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aRequestNobodyIsWatchingIsDropped() throws Exception {
         long id = book(30);
@@ -251,6 +422,11 @@ class SessionControllerTests {
         view(alice, id).andExpect(jsonPath("$.status").value("cancelled"));
     }
 
+    /**
+     * Cancelling before anyone joins is free.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void cancellingBeforeAnyoneJoinsIsFree() throws Exception {
         long id = book(30);
@@ -260,6 +436,11 @@ class SessionControllerTests {
         dashboard(lena).andExpect(jsonPath("$.requests", hasSize(0)));
     }
 
+    /**
+     * A talker can have only one session open at a time.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void oneOpenSessionAtATime() throws Exception {
         book(30);
@@ -269,6 +450,11 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ more time
 
+    /**
+     * More time waits for the companion and is only charged when accepted.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void moreTimeWaitsForTheCompanionAndIsOnlyChargedWhenAccepted() throws Exception {
         long id = activeWithLena();
@@ -295,6 +481,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.lastExtension.accepted").value(true));
     }
 
+    /**
+     * A declined request adds nothing.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aDeclinedRequestAddsNothing() throws Exception {
         long id = activeWithLena();
@@ -306,6 +497,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.lastExtension.accepted").value(false));
     }
 
+    /**
+     * The talker can withdraw a request.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void theTalkerCanWithdrawARequest() throws Exception {
         long id = activeWithLena();
@@ -315,6 +511,11 @@ class SessionControllerTests {
         postJson(lena, "/api/sessions/" + id + "/extension", "{\"accept\":true}").andExpect(status().isConflict());
     }
 
+    /**
+     * Only the session's own companion can answer a request for more time.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void anotherCompanionCannotAnswer() throws Exception {
         long id = activeWithLena();
@@ -324,6 +525,11 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ the 15% rule
 
+    /**
+     * Under fifteen percent of the booked time is free.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void underFifteenPercentOfTheBookedTimeIsFree() throws Exception {
         long id = activeWithLena(); // 30 min booked: free under 4:30
@@ -335,6 +541,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.refunded").value(true));
     }
 
+    /**
+     * At fifteen percent or more it is charged.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void atFifteenPercentOrMoreItIsCharged() throws Exception {
         long id = activeWithLena();
@@ -342,6 +553,11 @@ class SessionControllerTests {
         postEmpty(alice, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.refunded").value(false));
     }
 
+    /**
+     * Added time does not move the free window.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void addedTimeDoesNotMoveTheFreeWindow() throws Exception {
         long id = activeWithLena();
@@ -351,6 +567,11 @@ class SessionControllerTests {
         postEmpty(alice, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.refunded").value(false));
     }
 
+    /**
+     * When the companion ends early the talker pays only for minutes talked.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void whenTheCompanionEndsEarlyTheTalkerPaysOnlyForMinutesTalked() throws Exception {
         long id = activeWithLena();
@@ -364,6 +585,11 @@ class SessionControllerTests {
         view(lena, id).andExpect(jsonPath("$.earningsCents").value(12 * 99 * 80 / 500));
     }
 
+    /**
+     * When the talker ends early they pay for the time booked.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void whenTheTalkerEndsEarlyTheyPayForTheTimeBooked() throws Exception {
         long id = activeWithLena();
@@ -372,6 +598,11 @@ class SessionControllerTests {
         view(lena, id).andExpect(jsonPath("$.earningsCents").value(EARN_30));
     }
 
+    /**
+     * A companion ending early after added time charges only the minutes talked.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aCompanionEndingEarlyAfterAddedTimeChargesOnlyTheMinutesTalked() throws Exception {
         long id = activeWithLena();
@@ -382,6 +613,11 @@ class SessionControllerTests {
         view(alice, id).andExpect(jsonPath("$.amountCents").value(35 * 99 / 5 + 50));
     }
 
+    /**
+     * A companion ending inside the free window is still free.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aCompanionEndingInsideTheFreeWindowIsStillFree() throws Exception {
         long id = activeWithLena();
@@ -389,6 +625,11 @@ class SessionControllerTests {
         postEmpty(lena, "/api/sessions/" + id + "/end").andExpect(jsonPath("$.refunded").value(true));
     }
 
+    /**
+     * A session ends when its time is up.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aSessionEndsWhenItsTimeIsUp() throws Exception {
         long id = activeWithLena();
@@ -402,6 +643,11 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ talk to them again
 
+    /**
+     * You can ask for the same companion again.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void youCanAskForTheSameCompanionAgain() throws Exception {
         long first = activeWithLena();
@@ -424,6 +670,11 @@ class SessionControllerTests {
         postEmpty(lena, "/api/listener/requests/" + again + "/accept").andExpect(status().isOk());
     }
 
+    /**
+     * If they decline the talker can open it to anyone.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void ifTheyDeclineTheTalkerCanOpenItToAnyone() throws Exception {
         long first = activeWithLena();
@@ -442,6 +693,11 @@ class SessionControllerTests {
         dashboard(leo).andExpect(jsonPath("$.requests", hasSize(1)));
     }
 
+    /**
+     * You can only ask for a companion you have talked with.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void youCanOnlyAskForACompanionYouHaveTalkedWith() throws Exception {
         postJson(alice, "/api/sessions", """
@@ -451,6 +707,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.message").value("You can only ask again for a companion you've talked with"));
     }
 
+    /**
+     * History shows each person their own side.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void historyShowsEachPersonTheirOwnSide() throws Exception {
         long id = activeWithLena();
@@ -470,6 +731,11 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ guards
 
+    /**
+     * Companions cannot book and talkers cannot listen.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void companionsCannotBookAndTalkersCannotListen() throws Exception {
         postJson(lena, "/api/sessions", "{\"language\":\"Telugu\",\"minutes\":30,\"displayName\":\"\"}")
@@ -477,6 +743,11 @@ class SessionControllerTests {
         dashboard(alice).andExpect(status().isForbidden());
     }
 
+    /**
+     * Names may only contain letters.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void namesMayOnlyContainLetters() throws Exception {
         for (String bad : new String[]{"123", "Asha!", "  ", "R2D2"}) {
@@ -486,6 +757,11 @@ class SessionControllerTests {
         }
     }
 
+    /**
+     * Strangers cannot see or end a session.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void strangersCannotSeeOrEndASession() throws Exception {
         long id = book(30);
@@ -495,6 +771,11 @@ class SessionControllerTests {
         view(leo, id).andExpect(status().isNotFound()); // not taken by Leo
     }
 
+    /**
+     * History needs a login.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void historyNeedsLogin() throws Exception {
         mvc.perform(get("/api/sessions")).andExpect(status().isUnauthorized());
@@ -502,14 +783,25 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ what companions earn
 
-    static final int EARN_30 = 6 * 99 * 80 / 100; // $4.75
+    /** What a companion earns for 30 minutes, in cents: 80% of six blocks ($4.75). */
+    static final int EARN_30 = 6 * 99 * 80 / 100;
 
+    /**
+     * Companions see what a request pays before accepting.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void companionsSeeWhatARequestPaysBeforeAccepting() throws Exception {
         book(30);
         dashboard(lena).andExpect(jsonPath("$.requests[0].earningsCents").value(EARN_30));
     }
 
+    /**
+     * Companions see what more time would pay.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void companionsSeeWhatMoreTimeWouldPay() throws Exception {
         long id = activeWithLena();
@@ -519,6 +811,11 @@ class SessionControllerTests {
         view(alice, id).andExpect(jsonPath("$.earningsCents").doesNotExist()); // talkers don't see this
     }
 
+    /**
+     * A finished session pays the companion their share.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void aFinishedSessionPaysTheCompanionTheirShare() throws Exception {
         long id = activeWithLena();
@@ -529,6 +826,11 @@ class SessionControllerTests {
         view(lena, id).andExpect(jsonPath("$.earningsCents").value(8 * 99 * 80 / 100));
     }
 
+    /**
+     * When it ends up free the companion is still paid for the minutes listened.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void whenItEndsUpFreeTheCompanionIsStillPaidForTheMinutesListened() throws Exception {
         long id = activeWithLena();
@@ -539,6 +841,12 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ asked for while away
 
+    /**
+     * Alice finishes a session with Lena, Lena goes away, and Alice asks for Lena by name.
+     *
+     * @return the new request's session id
+     * @throws Exception if a request to the app fails
+     */
     private long askForLenaWhileAway() throws Exception {
         long first = activeWithLena();
         after(Duration.ofMinutes(20));
@@ -548,6 +856,11 @@ class SessionControllerTests {
         return book("Telugu", 30, companionId("lena"));
     }
 
+    /**
+     * An away companion is notified and can still accept.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void anAwayCompanionIsNotifiedAndCanStillAccept() throws Exception {
         long id = askForLenaWhileAway();
@@ -570,6 +883,11 @@ class SessionControllerTests {
         mvc.perform(get("/api/notifications").session(lena)).andExpect(jsonPath("$[0].stillWaiting").value(false));
     }
 
+    /**
+     * Away companions do not see open requests.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void awayCompanionsDoNotSeeOpenRequests() throws Exception {
         askForLenaWhileAway();
@@ -577,12 +895,22 @@ class SessionControllerTests {
         dashboard(lena).andExpect(jsonPath("$.requests", hasSize(1))); // only the one for her
     }
 
+    /**
+     * Another talker, Bob, books an open Telugu session.
+     *
+     * @throws Exception if a request to the app fails
+     */
     private void book_otherTalkerOpenRequest() throws Exception {
         MockHttpSession bob = account("/api/auth/signup", "/api/auth/login", "bob", "Bob");
         postJson(bob, "/api/sessions", "{\"language\":\"Telugu\",\"minutes\":30,\"displayName\":\"\"}")
                 .andExpect(status().isCreated());
     }
 
+    /**
+     * No notification when the companion is right there.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void noNotificationWhenTheCompanionIsRightThere() throws Exception {
         long first = activeWithLena();
@@ -593,6 +921,11 @@ class SessionControllerTests {
         mvc.perform(get("/api/notifications").session(lena)).andExpect(jsonPath("$", hasSize(0)));
     }
 
+    /**
+     * Notifications can be marked read.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void notificationsCanBeMarkedRead() throws Exception {
         askForLenaWhileAway();
@@ -602,18 +935,35 @@ class SessionControllerTests {
 
     // ------------------------------------------------------------------ balance and transfers
 
+    /**
+     * Lena listens to a full 30-minute session, so she has {@link #EARN_30} to her name.
+     *
+     * @throws Exception if a request to the app fails
+     */
     private void earnAFullSession() throws Exception {
         long id = activeWithLena();
         after(Duration.ofMinutes(30));
         postEmpty(alice, "/api/sessions/" + id + "/end");
     }
 
+    /**
+     * Saves a payout account for Lena.
+     *
+     * @param number the account number to send
+     * @return the response, to check
+     * @throws Exception if a request to the app fails
+     */
     private ResultActions saveBank(String number) throws Exception {
         return mvc.perform(put("/api/listener/bank-account").session(lena).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"holderName\":\"Lena Das\",\"bankName\":\"Test Bank\",\"accountNumber\":\"" + number + "\"}"));
     }
 
+    /**
+     * Earnings become the balance.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void earningsBecomeTheBalance() throws Exception {
         earnAFullSession();
@@ -627,6 +977,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.bank").doesNotExist());
     }
 
+    /**
+     * Only the last four of the account number are kept.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void onlyTheLastFourOfTheAccountNumberAreKept() throws Exception {
         saveBank("0000 1111 2222 3456")
@@ -638,6 +993,11 @@ class SessionControllerTests {
         saveBank("12-34").andExpect(status().isBadRequest());
     }
 
+    /**
+     * Transfers need a bank and cannot exceed the balance.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void transfersNeedABankAndCannotExceedTheBalance() throws Exception {
         earnAFullSession();
@@ -659,6 +1019,11 @@ class SessionControllerTests {
                 .andExpect(jsonPath("$.payouts", hasSize(1)));
     }
 
+    /**
+     * Accounts for talking have no earnings page.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void talkersHaveNoFinances() throws Exception {
         mvc.perform(get("/api/listener/finances").session(alice)).andExpect(status().isForbidden());

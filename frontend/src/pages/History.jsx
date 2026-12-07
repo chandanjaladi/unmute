@@ -11,6 +11,12 @@ import { formatCents, formatSpan } from '../session/options';
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
+/**
+ * Whole minutes a session ran. One that was never ended counts until its time ran out.
+ *
+ * @param {{connectedAt: string | null, endedAt: string | null, minutes: number}} session - The session.
+ * @returns {number} Whole minutes; 0 if no companion joined.
+ */
 function minutesTalked({ connectedAt, endedAt, minutes }) {
   if (!connectedAt) return 0;
   const start = Date.parse(connectedAt);
@@ -18,6 +24,14 @@ function minutesTalked({ connectedAt, endedAt, minutes }) {
   return Math.max(0, Math.floor((end - start) / 60_000));
 }
 
+/**
+ * The money column of a History row: what a talker paid ("Free" and "Not charged" included), or
+ * what a companion earned.
+ *
+ * @param {object} props
+ * @param {import('../session/live').SessionView} props.item - The session.
+ * @returns {import('react').ReactElement | null} The amount, or nothing for a companion's unfinished session.
+ */
 function Cost({ item }) {
   if (item.role === 'companion') {
     if (item.status !== 'ended') return null;
@@ -40,6 +54,15 @@ function Cost({ item }) {
   return <strong>{formatCents(item.amountCents)}</strong>;
 }
 
+/**
+ * One past session: when, which language, with whom, how long, and what it cost or earned. Talkers
+ * also get "Talk to them again", with a dot showing whether that companion is online.
+ *
+ * @param {object} props
+ * @param {import('../session/live').SessionView} props.item - The session.
+ * @param {(item: import('../session/live').SessionView) => void} props.onTalkAgain - Called when "Talk to them again" is pressed.
+ * @returns {import('react').ReactElement} The row.
+ */
 function SessionRow({ item, onTalkAgain }) {
   const when = new Date(item.requestedAt);
   const talked = minutesTalked(item);
@@ -78,7 +101,14 @@ function SessionRow({ item, onTalkAgain }) {
   );
 }
 
-/** Totals for the summary beside the list: sessions, time together, and how many different people. */
+/**
+ * The totals beside the History list: sessions, time together, and how many different people.
+ *
+ * @param {object} props
+ * @param {import('../session/live').SessionView[]} props.items - Every session in the history.
+ * @param {boolean} props.asListener - True for a companion's totals ("Time listening", "People heard").
+ * @returns {import('react').ReactElement} The totals.
+ */
 function Stats({ items, asListener }) {
   const held = items.filter((i) => i.status === 'ended');
   const minutes = held.reduce((sum, i) => sum + minutesTalked(i), 0);
@@ -102,7 +132,12 @@ function Stats({ items, asListener }) {
   );
 }
 
-// Your past sessions, newest first: ones you talked in, or, for companions, ones you listened to.
+/**
+ * Your past sessions, newest first: ones you talked in, or, for companions, ones you listened to.
+ * A summary of totals sits beside the list.
+ *
+ * @returns {import('react').ReactElement} The history page.
+ */
 function History() {
   const { user } = useAuth();
   const { session, choose, askFor } = useSession();
@@ -121,6 +156,11 @@ function History() {
     };
   }, []);
 
+  /**
+   * Starts a new booking in the same language that asks for the same companion, and goes to Home.
+   *
+   * @param {import('../session/live').SessionView} item - The past session.
+   */
   const talkAgain = (item) => {
     choose(item.language, session.duration);
     askFor({ id: item.companion.id, name: item.companion.name });

@@ -13,7 +13,13 @@ const LISTEN = [
   { Icon: Clock, title: 'You decide on extra time', text: 'When someone asks for more minutes, it’s your call.' },
 ];
 
-/** The points beside the login and sign-up forms, for talking or for listening. */
+/**
+ * The points beside the login and sign-up forms.
+ *
+ * @param {object} props
+ * @param {boolean} props.asListener - True for the companion versions, false for talking.
+ * @returns {import('react').ReactElement} The points.
+ */
 export default function AuthPoints({ asListener }) {
   return <Points items={asListener ? LISTEN : TALK} />;
 }

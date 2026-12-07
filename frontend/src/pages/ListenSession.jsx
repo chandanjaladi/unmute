@@ -9,8 +9,13 @@ import { useNow } from '../hooks/useNow';
 import { formatCents, formatSpan } from '../session/options';
 import { CLOSED, loadSession } from '../session/live';
 
-// The companion's view of a session: the same timer, answering requests for more time,
-// and ending it. The companion only ever sees the name the talker chose to share.
+/**
+ * The companion's view of a session: the same timer, answering requests for more time (with what
+ * saying yes pays), ending it, and a summary of what they earned. The companion only ever sees the
+ * name the talker chose to share.
+ *
+ * @returns {import('react').ReactElement} The session screen or its summary.
+ */
 function ListenSession() {
   const { id } = useParams();
   const [closed, setClosed] = useState(false);
@@ -32,6 +37,13 @@ function ListenSession() {
 
   const who = view.displayName || 'Anonymous';
 
+  /**
+   * Sends an action for this session and shows the result straight away.
+   *
+   * @param {'extension' | 'end'} path - The action, after /api/sessions/:id/.
+   * @param {object} [body] - What to send, such as {accept: true}.
+   * @returns {Promise<void>} Resolves once done or failed.
+   */
   const act = async (path, body) => {
     setActionError('');
     setBusy(true);

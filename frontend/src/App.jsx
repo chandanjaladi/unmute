@@ -32,9 +32,20 @@ const LEGACY_REDIRECTS = {
   '/account-settings-speaker': '/account',
 };
 
-// The intro plays on every full page load (not when moving between pages inside the app).
+/**
+ * The whole app: the account and booking state, the intro, and every page's address. The intro plays
+ * on every full page load (not when moving between pages inside the app); the app behind it can't be
+ * used until it's done.
+ *
+ * @param {object} props
+ * @param {boolean} [props.showIntro=true] - Whether to play the intro; tests turn it off.
+ * @returns {import('react').ReactElement} The app.
+ */
 function App({ showIntro = true }) {
   const [introDone, setIntroDone] = useState(!showIntro);
+  /**
+   * Called by the intro when it has finished leaving; lets the app be used.
+   */
   const finishIntro = useCallback(() => setIntroDone(true), []);
 
   return (

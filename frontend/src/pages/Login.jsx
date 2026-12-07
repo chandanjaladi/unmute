@@ -6,7 +6,15 @@ import AuthPoints from '../components/AuthPoints';
 import RoleSwitch from '../components/RoleSwitch';
 import SplitPage from '../components/SplitPage';
 
-// role="listener" logs in through the listener endpoint, which only accepts companion accounts.
+/**
+ * The login page, for either kind of account. After logging in, people return to where they were
+ * going, or go to Home (talkers) or Listen (companions).
+ *
+ * @param {object} props
+ * @param {'listener'} [props.role] - 'listener' logs in through the companion endpoint, which only accepts
+ *   companion accounts; leave out for talking.
+ * @returns {import('react').ReactElement} The login page.
+ */
 function Login({ role }) {
   const asListener = role === 'listener';
   const { login } = useAuth();
@@ -18,6 +26,12 @@ function Login({ role }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  /**
+   * Logs in and moves on, or shows why it failed.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   * @returns {Promise<void>} Resolves once done.
+   */
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');

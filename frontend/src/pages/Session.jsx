@@ -15,6 +15,18 @@ import {
 
 // ---------------------------------------------------------------- waiting for a companion
 
+/**
+ * The waiting screen, before a companion joins: what's being booked, how long it's waited, and, when
+ * asking for someone by name, whether they're online, away (and were notified) or said no. Offers
+ * "Anyone is fine" and a free cancel.
+ *
+ * @param {object} props
+ * @param {import('../session/live').SessionView} props.view - The session, as the server last reported it.
+ * @param {number} props.now - The server's current time in milliseconds.
+ * @param {(action: () => Promise<any>) => Promise<void>} props.act - Runs an action and shows its result.
+ * @param {boolean} props.busy - True while an action is running.
+ * @returns {import('react').ReactElement} The waiting screen.
+ */
 function Waiting({ view, now, act, busy }) {
   const wanted = view.requestedCompanion;
   const waited = Math.max(0, Math.floor((now - Date.parse(view.requestedAt)) / 1000));
@@ -59,6 +71,17 @@ function Waiting({ view, now, act, busy }) {
 
 // ---------------------------------------------------------------- live
 
+/**
+ * The live session: the timer, Add time (which waits for the companion's yes), the companion's
+ * answer, the free-window countdown, and End session with a confirm step.
+ *
+ * @param {object} props
+ * @param {import('../session/live').SessionView} props.view - The session, as the server last reported it.
+ * @param {number} props.now - The server's current time in milliseconds.
+ * @param {(action: () => Promise<any>) => Promise<void>} props.act - Runs an action and shows its result.
+ * @param {boolean} props.busy - True while an action is running.
+ * @returns {import('react').ReactElement} The live screen.
+ */
 function Live({ view, now, act, busy }) {
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -71,6 +94,12 @@ function Live({ view, now, act, busy }) {
   const extensions = EXTENSIONS.filter((m) => view.minutes + m <= MAX_TOTAL_MINUTES);
   const answer = awaiting && view.pendingExtension == null ? view.lastExtension : null;
 
+  /**
+   * Asks the companion for more time, then waits for their answer.
+   *
+   * @param {number} minutes - Minutes to ask for.
+   * @returns {Promise<void>} Resolves once the request is sent or failed.
+   */
   const askForTime = (minutes) =>
     act(async () => {
       const next = await api.post(`/api/sessions/${view.id}/extend`, { minutes });
@@ -173,6 +202,17 @@ function Live({ view, now, act, busy }) {
 
 // ---------------------------------------------------------------- after
 
+/**
+ * After the session: who it was with, how long, what it cost and why (free under 15%, or only the
+ * minutes talked when the companion ended early), plus "Talk to them again" and History. A cancelled
+ * booking gets a short note instead.
+ *
+ * @param {object} props
+ * @param {import('../session/live').SessionView} props.view - The session, as the server last reported it.
+ * @param {(to: string) => void} props.done - Leaves for the given path, forgetting the booking.
+ * @param {() => void} props.talkAgain - Starts a new booking with the same companion.
+ * @returns {import('react').ReactElement} The summary.
+ */
 function Summary({ view, done, talkAgain }) {
   if (view.status === 'cancelled') {
     return (
@@ -240,7 +280,13 @@ function Summary({ view, done, talkAgain }) {
 
 // ---------------------------------------------------------------- the page
 
-// Follows the booked session on the server: waiting for a companion, live, then a summary.
+/**
+ * Follows the booked session on the server, polling every couple of seconds: waiting for a companion,
+ * live, then a summary.
+ *
+ * @returns {import('react').ReactElement | null} The current stage, a loading note, or a redirect home when
+ *   nothing is booked.
+ */
 function Session() {
   const { session, finish, askFor } = useSession();
   const navigate = useNavigate();
@@ -266,6 +312,12 @@ function Session() {
   if (!id) return <Navigate to="/" replace />;
   if (!view) return error ? <Alert tone="error">{error}</Alert> : <p className="muted center" role="status">Connecting…</p>;
 
+  /**
+   * Runs an action against the session and shows its result straight away, or its error.
+   *
+   * @param {() => Promise<import('../session/live').SessionView | null>} action - The action; returns the session afterwards.
+   * @returns {Promise<void>} Resolves once done or failed.
+   */
   const act = async (action) => {
     setActionError('');
     setBusy(true);
@@ -282,12 +334,21 @@ function Session() {
     }
   };
 
+  /**
+   * Leaves the session screen and forgets the booking. Renders nothing meanwhile so the cleared booking
+   * doesn't bounce the page home first.
+   *
+   * @param {string} to - Where to go, such as '/' or '/history'.
+   */
   const done = (to) => {
     setLeaving(true);
     finish();
     navigate(to);
   };
 
+  /**
+   * Starts a new booking with the same companion and goes to Home.
+   */
   const talkAgain = () => {
     setLeaving(true);
     finish();

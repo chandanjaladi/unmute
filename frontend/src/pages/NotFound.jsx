@@ -2,6 +2,11 @@ import { Link } from 'react-router-dom';
 import { ChevronRight, Compass, Home, LifeBuoy, MessageCircle } from 'lucide-react';
 import SplitPage from '../components/SplitPage';
 
+/**
+ * Shown for any address the app doesn't know, with links to likely places.
+ *
+ * @returns {import('react').ReactElement} The not-found page.
+ */
 function NotFound() {
   return (
     <SplitPage

@@ -67,6 +67,11 @@ const COUNTRY_BY_ZONE = Object.fromEntries(
   Object.entries(ZONES).flatMap(([code, zones]) => zones.map((zone) => [zone, code])),
 );
 
+/**
+ * The country the device's time zone points to, if it pins one down.
+ *
+ * @returns {string | null} An ISO country code, or null.
+ */
 function fromTimeZone() {
   try {
     return COUNTRY_BY_ZONE[Intl.DateTimeFormat().resolvedOptions().timeZone] ?? null;
@@ -75,6 +80,11 @@ function fromTimeZone() {
   }
 }
 
+/**
+ * The country in the browser's language settings, such as 'IN' from 'en-IN'.
+ *
+ * @returns {string | null} An ISO country code, or null if no language names a region.
+ */
 function fromLanguage() {
   for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {
     try {
@@ -87,6 +97,11 @@ function fromLanguage() {
   return null;
 }
 
+/**
+ * The country the person picked themselves on this device.
+ *
+ * @returns {string | null} An ISO country code, or null if they haven't picked one.
+ */
 function chosen() {
   try {
     return localStorage.getItem(STORAGE_KEY);
@@ -95,12 +110,21 @@ function chosen() {
   }
 }
 
-/** The person's country as an ISO code ('IN', 'US', ...), or null if there's no telling. */
+/**
+ * The person's country: the one they picked, else from the time zone, else from the browser language.
+ *
+ * @returns {string | null} An ISO country code such as 'IN' or 'US', or null if there's no telling.
+ */
 export function detectCountry() {
   return chosen() || fromTimeZone() || fromLanguage();
 }
 
-/** Remember a country the person picked themselves; null goes back to guessing. */
+/**
+ * Remembers a country the person picked themselves, and tells every part of the page using
+ * {@link useCountry} to update.
+ *
+ * @param {string | null} code - An ISO country code, or null to go back to guessing.
+ */
 export function chooseCountry(code) {
   try {
     if (code) localStorage.setItem(STORAGE_KEY, code);
@@ -111,6 +135,12 @@ export function chooseCountry(code) {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
+/**
+ * Calls back whenever the person's country might have changed: picked here, or in another tab.
+ *
+ * @param {() => void} onChange - Called on a change.
+ * @returns {() => void} Stops listening.
+ */
 function subscribe(onChange) {
   window.addEventListener(CHANGE_EVENT, onChange);
   window.addEventListener('storage', onChange);
@@ -120,7 +150,11 @@ function subscribe(onChange) {
   };
 }
 
-/** The person's country, updating everywhere when they pick a different one. */
+/**
+ * The person's country, re-rendering whenever they pick a different one.
+ *
+ * @returns {string | null} An ISO country code, or null if there's no telling.
+ */
 export function useCountry() {
   return useSyncExternalStore(subscribe, detectCountry, () => null);
 }

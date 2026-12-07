@@ -23,12 +23,46 @@ const LEAVE_MS = 600;
 const SILENT = [138, 127, 112]; // --ink-muted
 const VOICE = [181, 104, 63]; // --clay
 
+/**
+ * Keeps a number between 0 and 1.
+ *
+ * @param {number} v - Any number.
+ * @returns {number} v, limited to 0..1.
+ */
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
+/**
+ * Cubic ease-in-out: starts and ends gently.
+ *
+ * @param {number} t - Progress from 0 to 1.
+ * @returns {number} Eased progress from 0 to 1.
+ */
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+/**
+ * Cubic ease-out: starts quickly, settles gently.
+ *
+ * @param {number} t - Progress from 0 to 1.
+ * @returns {number} Eased progress from 0 to 1.
+ */
 const easeOut = (t) => 1 - (1 - t) ** 3;
+/**
+ * Blends two RGB colours.
+ *
+ * @param {number[]} a - The starting colour, [r, g, b].
+ * @param {number[]} b - The ending colour, [r, g, b].
+ * @param {number} t - How far to blend, 0 (all a) to 1 (all b).
+ * @returns {number[]} The blended colour, [r, g, b], rounded.
+ */
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
-// One voice line. Quiet at the edges (envelope), richer in the middle (three harmonics).
+/**
+ * One voice line as an SVG path: quiet at the edges (an envelope), richer in the middle (three
+ * harmonics).
+ *
+ * @param {number} drawn - How much of the line is drawn out from the centre, 0 to 1.
+ * @param {number} amplitude - How loud the voice is, 0 (a flat line: silence) to 1.
+ * @param {number} phase - Moves the wave along, so it lives.
+ * @returns {string} The path's `d` attribute.
+ */
 function wavePath(drawn, amplitude, phase) {
   const half = (W / 2) * drawn;
   const x0 = W / 2 - half;
@@ -48,10 +82,25 @@ function wavePath(drawn, amplitude, phase) {
   return d;
 }
 
+/**
+ * Whether the person asked their device for less motion.
+ *
+ * @returns {boolean} True if they did; the intro then shows its last frame and leaves sooner.
+ */
 function prefersReducedMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
+/**
+ * The opening animation, "From silence to being heard": a thin muted line (silence) draws out from
+ * the centre, then swells into a living voice wave that warms from grey to clay. Two softer echoes join
+ * it: someone listening. The name rises beneath, then it all lifts away into the app. Plays on every full
+ * page load; a click, tap or key press skips it.
+ *
+ * @param {object} props
+ * @param {() => void} props.onDone - Called once the intro has finished leaving.
+ * @returns {import('react').ReactElement} The full-screen intro.
+ */
 export default function Intro({ onDone }) {
   const voiceRef = useRef(null);
   const echo1Ref = useRef(null);
@@ -67,6 +116,11 @@ export default function Intro({ onDone }) {
     let finished = false;
     const timers = [];
 
+    /**
+     * Draws one frame of the waves.
+     *
+     * @param {number} elapsed - Milliseconds since the intro started.
+     */
     const draw = (elapsed) => {
       const drawn = reduced ? 1 : easeOut(clamp01(elapsed / DRAW_END));
       const voice = reduced ? 1 : easeInOut(clamp01((elapsed - DRAW_END) / (VOICE_END - DRAW_END)));
@@ -80,11 +134,20 @@ export default function Intro({ onDone }) {
       echo2Ref.current?.setAttribute('opacity', (voice * 0.45).toFixed(3));
     };
 
+    /**
+     * The animation loop: draws a frame, then asks for the next.
+     *
+     * @param {number} now - The frame's timestamp from requestAnimationFrame.
+     */
     const tick = (now) => {
       draw(now - start);
       if (!finished) frame = requestAnimationFrame(tick);
     };
 
+    /**
+     * Shows the name and tagline, starts lifting away, and calls onDone once that's finished. Does
+     * nothing if already leaving.
+     */
     const leave = () => {
       if (finished) return;
       setShowWord(true);
@@ -102,7 +165,9 @@ export default function Intro({ onDone }) {
     timers.push(setTimeout(() => setShowTagline(true), reduced ? 0 : TAGLINE_AT));
     timers.push(setTimeout(leave, reduced ? 1400 : LEAVE_AT));
 
-    // Any key, click or tap skips straight to the app.
+    /**
+     * Skips straight to the app on any key, click or tap.
+     */
     const skip = () => leave();
     window.addEventListener('keydown', skip);
     window.addEventListener('pointerdown', skip);

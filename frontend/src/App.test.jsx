@@ -2,21 +2,46 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import App from './App';
 
+/**
+ * A stand-in for a fetch response.
+ *
+ * @param {number} status - The HTTP status.
+ * @param {any} [body] - The JSON body; leave out for a response whose json() fails, like 204.
+ * @returns {Promise<{status: number, ok: boolean, json: () => Promise<any>}>} The response.
+ */
 function jsonResponse(status, body) {
   return Promise.resolve({
     status,
     ok: status >= 200 && status < 300,
+    /**
+     * Reads the body.
+     *
+     * @returns {Promise<any>} The body, or a rejection when there is none.
+     */
     json: () => (body === undefined ? Promise.reject(new Error('no body')) : Promise.resolve(body)),
   });
 }
 
 const alice = { id: 1, name: 'Alice Rao', email: 'alice@example.test', username: 'alice', role: 'speaker' };
 
-// Logged out unless a test says otherwise.
+/**
+ * Points the fake fetch at a set of routes. Anything not listed answers 401, so tests are logged out
+ * unless they say otherwise.
+ *
+ * @param {Object<string, (options: RequestInit) => Promise<any>>} [routes] - Handlers by exact URL; each
+ *   gets the fetch options (method, body) and returns a response from {@link jsonResponse}.
+ */
 function mockApi(routes = {}) {
   fetch.mockImplementation((url, options = {}) => routes[url]?.(options) ?? jsonResponse(401));
 }
 
+/**
+ * Renders the app at an address.
+ *
+ * @param {string} path - The address, such as '/help'.
+ * @param {{showIntro?: boolean}} [props] - Props for App; the intro is off unless a test turns it on.
+ * @returns {import('@testing-library/react').RenderResult} The rendered app.
+ */
 function renderAt(path, props = { showIntro: false }) {
   window.history.pushState({}, '', path);
   return render(<App {...props} />);
@@ -61,6 +86,13 @@ test('top bar offers Help and Log in when logged out', async () => {
 
 const lena = { id: 3, name: 'Lena Das', email: 'lena@example.test', username: 'lena', role: 'listener' };
 
+/**
+ * Goes through Choose and Confirm to the Join page.
+ *
+ * @param {string} [language='Hindi'] - The language to pick.
+ * @param {number} [minutes] - The length to pick; leave out for the default.
+ * @returns {Promise<void>} Resolves once the Join page shows.
+ */
 async function bookAndReachJoin(language = 'Hindi', minutes) {
   renderAt('/');
   await userEvent.click(await screen.findByRole('radio', { name: language }));
@@ -70,8 +102,19 @@ async function bookAndReachJoin(language = 'Hindi', minutes) {
   await screen.findByRole('heading', { name: 'What should we call you?' });
 }
 
-// A tiny stand-in for the server's session 7. Tests change `state` to play the companion's part.
+/**
+ * A tiny stand-in for the server's session 7. Tests change `state` to play the companion's part.
+ *
+ * @param {object} [overrides] - Fields to start the session with, over a waiting 30-minute Hindi booking.
+ * @returns {{state: object, posts: Object<string, any>, routes: object}} The session's live state, the bodies
+ *   of the requests made (by action: start, anyone, extend, end), and routes for {@link mockApi}.
+ */
 function fakeSession(overrides = {}) {
+  /**
+   * The current time.
+   *
+   * @returns {string} Now as an ISO time.
+   */
   const now = () => new Date().toISOString();
   const state = {
     id: 7, status: 'waiting', role: 'talker', language: 'Hindi', minutes: 30, bookedMinutes: 30,
@@ -80,7 +123,21 @@ function fakeSession(overrides = {}) {
     requestDeclined: false, pendingExtension: null, lastExtension: null, ...overrides,
   };
   const posts = {};
+  /**
+   * Answers with the session as it stands, stamped with the server's time.
+   *
+   * @param {number} [status=200] - The HTTP status.
+   * @returns {Promise<object>} The response.
+   */
   const reply = (status = 200) => jsonResponse(status, { ...state, serverNow: now() });
+  /**
+   * Makes a route that records what was sent, lets the test's handler change the session, and
+   * answers with the session.
+   *
+   * @param {string} name - Where to record the request body in `posts`.
+   * @param {(body: any) => void} [handler] - Changes the session's state for this action.
+   * @returns {(options: RequestInit) => Promise<object>} The route.
+   */
   const record = (name, handler) => (options) => {
     posts[name] = options.body ? JSON.parse(options.body) : true;
     handler?.(posts[name]);
@@ -104,6 +161,12 @@ function fakeSession(overrides = {}) {
   return { state, posts, routes };
 }
 
+/**
+ * Plays Lena accepting the booking: the session becomes active with her as the companion.
+ *
+ * @param {object} state - The fake session's state, changed in place.
+ * @returns {object} The same state.
+ */
 const joinsLena = (state) =>
   Object.assign(state, { status: 'active', connectedAt: new Date().toISOString(), companion: { id: 3, name: 'Lena', online: true } });
 
@@ -241,6 +304,12 @@ test('history has a friendly empty state', async () => {
 });
 
 describe('companions', () => {
+  /**
+   * Logs in as Lena, the companion, with a fixed Listen page and no notifications.
+   *
+   * @param {object} dashboard - What /api/listener/dashboard answers.
+   * @param {object} [extra] - More routes, as for {@link mockApi}.
+   */
   function listenerApi(dashboard, extra = {}) {
     mockApi({
       '/api/auth/me': () => jsonResponse(200, lena),
@@ -348,6 +417,12 @@ test('unknown addresses show a not-found page', async () => {
 });
 
 describe('crisis numbers follow where you are', () => {
+  /**
+   * Pretends the browser is set to some languages.
+   *
+   * @param {string[]} tags - Language tags, such as ['en-US'].
+   * @returns {import('vitest').MockInstance} The spy, undone after each test.
+   */
   const setLanguages = (tags) => vi.spyOn(navigator, 'languages', 'get').mockReturnValue(tags);
   afterEach(() => vi.restoreAllMocks());
 
@@ -481,6 +556,14 @@ test('the account page changes the password', async () => {
   });
   renderAt('/account');
   const form = await screen.findByRole('form', { name: 'Password' });
+  /**
+   * Fills in the password form and submits it.
+   *
+   * @param {string} current - The current password.
+   * @param {string} next - The new password.
+   * @param {string} repeat - The new password again.
+   * @returns {Promise<void>} Resolves once submitted.
+   */
   const fill = async (current, next, repeat) => {
     for (const [label, value] of [['Current password', current], ['New password', next], ['Confirm new password', repeat]]) {
       const input = within(form).getByLabelText(label);

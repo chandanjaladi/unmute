@@ -9,15 +9,30 @@ import org.springframework.stereotype.Service;
 
 import java.util.Locale;
 
+/** Tells Spring Security how to find an account when someone logs in. */
 @Service
 public class UnmuteUserDetailsService implements UserDetailsService {
 
+    /** Where accounts are stored. */
     private final UserRepository userRepository;
 
+    /**
+     * Creates the service.
+     *
+     * @param userRepository where accounts are stored
+     */
     public UnmuteUserDetailsService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Loads an account for a login attempt, with its role as a Spring Security role
+     * ({@code ROLE_SPEAKER} or {@code ROLE_LISTENER}).
+     *
+     * @param username the username typed in
+     * @return the account's username, password hash and role
+     * @throws UsernameNotFoundException if there is no such account
+     */
     @Override
     public UserDetails loadUserByUsername(String username) {
         User user = userRepository.findByUsername(username)

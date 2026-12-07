@@ -4,9 +4,23 @@ import { ChevronRight, Headphones, History, LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
 
+/**
+ * The saving state of a form: whether it's saving, and the success or error message to show.
+ *
+ * @returns {{status: {tone: 'success' | 'error', message: string} | null, setStatus: Function, saving: boolean,
+ *   submit: (action: () => Promise<any>, successMessage: string) => Promise<boolean>}} The state, and
+ *   `submit`, which runs a save and records how it went.
+ */
 function useFormStatus() {
   const [status, setStatus] = useState(null);
   const [saving, setSaving] = useState(false);
+  /**
+   * Runs a save, showing "saving" meanwhile and then the outcome.
+   *
+   * @param {() => Promise<any>} action - The save to run.
+   * @param {string} successMessage - What to show if it works.
+   * @returns {Promise<boolean>} True if it worked.
+   */
   const submit = async (action, successMessage) => {
     setStatus(null);
     setSaving(true);
@@ -24,12 +38,22 @@ function useFormStatus() {
   return { status, setStatus, saving, submit };
 }
 
+/**
+ * The form for changing your own name and email.
+ *
+ * @returns {import('react').ReactElement} The form.
+ */
 function ProfileForm() {
   const { user, updateProfile } = useAuth();
   const [name, setName] = useState(user.name || '');
   const [email, setEmail] = useState(user.email || '');
   const { status, saving, submit } = useFormStatus();
 
+  /**
+   * Saves the name and email.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   */
   const handleSubmit = (e) => {
     e.preventDefault();
     submit(() => updateProfile({ name: name.trim(), email: email.trim() }), 'Saved.');
@@ -56,6 +80,12 @@ function ProfileForm() {
   );
 }
 
+/**
+ * The form for changing your password: the current one, then the new one twice. Clears itself once
+ * the password has changed.
+ *
+ * @returns {import('react').ReactElement} The form.
+ */
 function PasswordForm() {
   const { changePassword } = useAuth();
   const [current, setCurrent] = useState('');
@@ -63,6 +93,12 @@ function PasswordForm() {
   const [repeat, setRepeat] = useState('');
   const { status, setStatus, saving, submit } = useFormStatus();
 
+  /**
+   * Checks the two new passwords match, then changes the password.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   * @returns {Promise<void>} Resolves once done.
+   */
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (next !== repeat) {
@@ -104,11 +140,21 @@ function PasswordForm() {
   );
 }
 
-// Your account: profile, password, quick links, log out. Only reachable through <RequireAuth>.
+/**
+ * Your account: who you are, links to History (and becoming a companion), logging out, and the
+ * profile and password forms. Only reachable through RequireAuth.
+ *
+ * @returns {import('react').ReactElement} The account page.
+ */
 function AccountSettings() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  /**
+   * Logs out and goes home.
+   *
+   * @returns {Promise<void>} Resolves once done.
+   */
   const handleLogout = async () => {
     await logout();
     navigate('/');

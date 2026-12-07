@@ -18,36 +18,68 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/** Tests for sign-up, login, logout, profile and password changes ({@link AuthController}). */
 @SpringBootTest
 @AutoConfigureMockMvc
 class AuthControllerTests {
 
+    /** Creates the test class; JUnit does this. */
+    AuthControllerTests() {
+    }
+
+    /** Sends requests to the app without a real server. */
     @Autowired
     MockMvc mvc;
 
+    /** Where accounts are stored. */
     @Autowired
     UserRepository userRepository;
 
+    /** Used to check password hashes. */
     @Autowired
     PasswordEncoder passwordEncoder;
 
+    /** Starts each test with no accounts. */
     @BeforeEach
     void clean() {
         userRepository.deleteAll();
     }
 
+    /**
+     * The JSON body for a sign-up, with a fixed name and password.
+     *
+     * @param username the username
+     * @param email    the email address
+     * @return the request body
+     */
     private static String signupJson(String username, String email) {
         return """
                 {"name":"Test User","email":"%s","username":"%s","password":"correct-horse"}
                 """.formatted(email, username);
     }
 
+    /**
+     * Signs up an account and checks it was created.
+     *
+     * @param path     the sign-up endpoint, for talking or for companions
+     * @param username the username
+     * @param email    the email address
+     * @throws Exception if a request to the app fails
+     */
     private void signup(String path, String username, String email) throws Exception {
         mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(signupJson(username, email)))
                 .andExpect(status().isCreated());
     }
 
+    /**
+     * Logs in with the fixed test password and checks it worked.
+     *
+     * @param path     the login endpoint, for talking or for companions
+     * @param username the username
+     * @return the logged-in session, to send with later requests
+     * @throws Exception if a request to the app fails
+     */
     private MockHttpSession login(String path, String username) throws Exception {
         MvcResult result = mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"correct-horse\"}"))
@@ -56,6 +88,11 @@ class AuthControllerTests {
         return (MockHttpSession) result.getRequest().getSession(false);
     }
 
+    /**
+     * Signing up stores a BCrypt hash of the password and never returns the password.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void signupHashesPasswordAndNeverReturnsIt() throws Exception {
         mvc.perform(post("/api/auth/signup").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -70,12 +107,22 @@ class AuthControllerTests {
         assertThat(passwordEncoder.matches("correct-horse", stored.getPassword())).isTrue();
     }
 
+    /**
+     * Companion sign-up gives the account the listener role.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void listenerSignupSetsListenerRole() throws Exception {
         signup("/api/auth/listener-signup", "lena", "lena@example.test");
         assertThat(userRepository.findByUsername("lena").orElseThrow().getRole()).isEqualTo(User.ROLE_LISTENER);
     }
 
+    /**
+     * A sign-up without a CSRF token is refused.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void signupWithoutCsrfTokenIsRejected() throws Exception {
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
@@ -84,6 +131,11 @@ class AuthControllerTests {
         assertThat(userRepository.count()).isZero();
     }
 
+    /**
+     * A username or email that is already used answers 409 Conflict.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void duplicateUsernameOrEmailIsConflict() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -97,6 +149,11 @@ class AuthControllerTests {
                 .andExpect(jsonPath("$.message").value("Email already in use"));
     }
 
+    /**
+     * An invalid sign-up answers 400 with a message saying what is wrong.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void invalidSignupIsBadRequestWithMessage() throws Exception {
         mvc.perform(post("/api/auth/signup").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -105,6 +162,11 @@ class AuthControllerTests {
                 .andExpect(jsonPath("$.message").value("Password must be 8 to 72 characters"));
     }
 
+    /**
+     * Wrong password and unknown user get the same answer.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void wrongPasswordAndUnknownUserGetTheSameAnswer() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -117,6 +179,11 @@ class AuthControllerTests {
         }
     }
 
+    /**
+     * Logging in starts a session that {@code /api/auth/me} recognises.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void loginStartsASessionThatMeRecognises() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -128,11 +195,21 @@ class AuthControllerTests {
                 .andExpect(jsonPath("$.password").doesNotExist());
     }
 
+    /**
+     * {@code /api/auth/me} without a login answers 401.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void meWithoutSessionIsUnauthorized() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * An account for talking cannot log in through the companion login.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void speakerCannotUseListenerLogin() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -142,6 +219,11 @@ class AuthControllerTests {
                 .andExpect(jsonPath("$.message").value("This isn't a companion account. Choose \"I want to talk\" to log in."));
     }
 
+    /**
+     * People can change only their own name and email, and not to an email someone else uses.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void usersUpdateOnlyTheirOwnProfile() throws Exception {
         signup("/api/auth/listener-signup", "lena", "lena@example.test");
@@ -164,6 +246,11 @@ class AuthControllerTests {
                 .andExpect(status().isConflict());
     }
 
+    /**
+     * Accounts for talking can change their profile too, not just companions.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void speakersCanUpdateTheirProfileToo() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -175,6 +262,11 @@ class AuthControllerTests {
                 .andExpect(jsonPath("$.name").value("Alice A"));
     }
 
+    /**
+     * Changing a profile needs a login.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void updatingProfileNeedsLogin() throws Exception {
         mvc.perform(put("/api/auth/me").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -182,6 +274,11 @@ class AuthControllerTests {
                 .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Logging out ends the login.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void logoutEndsTheSession() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -193,6 +290,11 @@ class AuthControllerTests {
                 .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Changing the password needs the current one, and a valid new one.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void changePasswordNeedsTheCurrentOne() throws Exception {
         signup("/api/auth/signup", "alice", "alice@example.test");
@@ -215,6 +317,11 @@ class AuthControllerTests {
                 userRepository.findByUsername("alice").orElseThrow().getPassword())).isTrue();
     }
 
+    /**
+     * Changing the password needs a login.
+     *
+     * @throws Exception if a request to the app fails
+     */
     @Test
     void changePasswordNeedsLogin() throws Exception {
         mvc.perform(put("/api/auth/password").with(csrf()).contentType(MediaType.APPLICATION_JSON)

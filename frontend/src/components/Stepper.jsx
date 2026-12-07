@@ -2,7 +2,13 @@ import { Check } from 'lucide-react';
 
 const STEPS = ['Choose', 'Confirm', 'Join'];
 
-// Where you are in starting a session: Choose -> Confirm -> Join.
+/**
+ * Where you are in starting a session: Choose, Confirm, Join.
+ *
+ * @param {object} props
+ * @param {1 | 2 | 3} props.current - The step you're on.
+ * @returns {import('react').ReactElement} The step indicator.
+ */
 export default function Stepper({ current }) {
   return (
     <ol className="stepper" aria-label={`Step ${current} of ${STEPS.length}`}>

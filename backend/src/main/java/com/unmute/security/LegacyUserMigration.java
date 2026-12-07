@@ -20,17 +20,32 @@ import java.util.regex.Pattern;
 @Component
 class LegacyUserMigration implements ApplicationRunner {
 
+    /** Where the migration reports what it changed. */
     private static final Logger log = LoggerFactory.getLogger(LegacyUserMigration.class);
+    /** What a BCrypt hash looks like; anything else is a plain-text password. */
     private static final Pattern BCRYPT = Pattern.compile("^\\$2[aby]?\\$\\d\\d\\$[./A-Za-z0-9]{53}$");
 
+    /** Where accounts are stored. */
     private final UserRepository userRepository;
+    /** Hashes the old plain-text passwords. */
     private final PasswordEncoder passwordEncoder;
 
+    /**
+     * Creates the migration.
+     *
+     * @param userRepository  where accounts are stored
+     * @param passwordEncoder hashes the old plain-text passwords
+     */
     LegacyUserMigration(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
+    /**
+     * Hashes any plain-text passwords and fills in missing roles, then logs how many changed.
+     *
+     * @param args the application's startup arguments (not used)
+     */
     @Override
     @Transactional
     public void run(ApplicationArguments args) {

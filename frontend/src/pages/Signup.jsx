@@ -8,7 +8,14 @@ import SplitPage from '../components/SplitPage';
 
 const EMPTY = { name: '', email: '', username: '', password: '' };
 
-// role="listener" creates a companion (listener) account; otherwise an account for talking.
+/**
+ * The sign-up page, for either kind of account. Afterwards it goes to the matching login page,
+ * carrying along where the person was going.
+ *
+ * @param {object} props
+ * @param {'listener'} [props.role] - 'listener' creates a companion account; leave out for talking.
+ * @returns {import('react').ReactElement} The sign-up page.
+ */
 function Signup({ role }) {
   const asListener = role === 'listener';
   const { signup } = useAuth();
@@ -19,8 +26,20 @@ function Signup({ role }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  /**
+   * Makes a change handler for one form field.
+   *
+   * @param {'name' | 'email' | 'username' | 'password'} field - The field.
+   * @returns {(e: import('react').ChangeEvent<HTMLInputElement>) => void} Saves that field's new value.
+   */
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
+  /**
+   * Creates the account and goes to login, or shows why it failed.
+   *
+   * @param {import('react').FormEvent} e - The form's submit event.
+   * @returns {Promise<void>} Resolves once done.
+   */
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');

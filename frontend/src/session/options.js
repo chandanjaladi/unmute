@@ -3,6 +3,14 @@
 
 // `native` is the language's own name, shown under the English one and searchable.
 // `code` is its language code, matched against the browser's languages.
+/**
+ * @typedef {object} Language
+ * @property {string} name - The English name, also what's sent to the server.
+ * @property {string} code - The language code, such as 'te' or 'kok'.
+ * @property {string} native - The language's own name, in its own script.
+ */
+
+/** @type {Language[]} Every language a session can be in. */
 export const LANGUAGES = [
   // South Asia
   { name: 'Telugu', code: 'te', native: 'తెలుగు' },
@@ -43,6 +51,12 @@ export const LANGUAGES = [
 ];
 
 
+/**
+ * Looks up a language by its English name.
+ *
+ * @param {string} name - The English name.
+ * @returns {Language | undefined} The language, or undefined if it isn't offered.
+ */
 export const findLanguage = (name) => LANGUAGES.find((l) => l.name === name);
 
 export const DURATIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]; // minutes
@@ -57,16 +71,57 @@ export const SERVICE_FEE = 0.5; // once per session
 // Talk for less than this share of the time you booked and nothing is charged.
 export const FREE_PERCENT = 15;
 /** Length of the free window in whole seconds (30 min booked gives 270 s, so 4:30). */
+/**
+ * How long the free window is for a booking.
+ *
+ * @param {number} bookedMinutes - Minutes booked at checkout.
+ * @returns {number} Whole seconds (30 min gives 270, so 4:30).
+ */
 export const freeSeconds = (bookedMinutes) => Math.floor((bookedMinutes * 60 * FREE_PERCENT) / 100);
 
+/**
+ * How many 5-minute blocks a number of minutes takes, rounding up.
+ *
+ * @param {number} minutes - The minutes.
+ * @returns {number} The number of blocks.
+ */
 const blocks = (minutes) => Math.ceil(minutes / 5);
+/**
+ * What a booking costs: the time plus the service fee. The server's amount is the one that counts.
+ *
+ * @param {number} minutes - Minutes booked.
+ * @returns {number} The price in dollars.
+ */
 export const sessionPrice = (minutes) => blocks(minutes) * BLOCK_PRICE + SERVICE_FEE;
+/**
+ * What extra time costs. There's no second service fee.
+ *
+ * @param {number} minutes - Minutes to add.
+ * @returns {number} The price in dollars.
+ */
 export const extensionPrice = (minutes) => blocks(minutes) * BLOCK_PRICE;
 
+/**
+ * Shows an amount of dollars as a price.
+ *
+ * @param {number} amount - Dollars.
+ * @returns {string} Such as "$6.44".
+ */
 export const formatPrice = (amount) => `$${amount.toFixed(2)}`;
+/**
+ * Shows an amount of cents as a price.
+ *
+ * @param {number} cents - Cents.
+ * @returns {string} Such as "$6.44".
+ */
 export const formatCents = (cents) => formatPrice(cents / 100);
 
-/** 270 -> "4 min 30 s", 120 -> "2 min", 45 -> "45 s". */
+/**
+ * Shows a length of time in words.
+ *
+ * @param {number} totalSeconds - Whole seconds.
+ * @returns {string} Such as "4 min 30 s", "2 min" or "45 s".
+ */
 export function formatSpan(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;
@@ -74,7 +129,12 @@ export function formatSpan(totalSeconds) {
   return s ? `${m} min ${s} s` : `${m} min`;
 }
 
-/** Countdown text: 270 -> "4:30". */
+/**
+ * Shows a length of time as a countdown clock.
+ *
+ * @param {number} totalSeconds - Whole seconds.
+ * @returns {string} Such as "4:30".
+ */
 export function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
   return `${m}:${String(totalSeconds % 60).padStart(2, '0')}`;

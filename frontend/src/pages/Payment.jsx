@@ -12,12 +12,20 @@ const METHODS = [
   { id: 'wallet', label: 'Wallet', Icon: Wallet },
 ];
 
-// Step 2: confirm. A demo checkout: no money moves.
+/**
+ * Step 2, Confirm: what was picked, the price, how to pay, and the free-if-it-isn't-right rule.
+ * A demo checkout: no money moves.
+ *
+ * @returns {import('react').ReactElement} The confirm page.
+ */
 function Payment() {
   const { session, markPaid } = useSession();
   const navigate = useNavigate();
   const [method, setMethod] = useState('card');
 
+  /**
+   * Records that the booking was confirmed and goes on to Join.
+   */
   const handleConfirm = () => {
     markPaid();
     navigate('/speaker-entry');

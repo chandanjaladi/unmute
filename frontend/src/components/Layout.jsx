@@ -6,11 +6,21 @@ import HelplinePicker from './HelplinePicker';
 import NotificationBell from './NotificationBell';
 import Logo from './Logo';
 
-// One bar, always visible: logo goes home, then Help, History (when logged in), and your account.
-// Every page uses the wide, two-column layout on desktop except the live session screens, which
-// stay narrow on purpose: room to think, and nothing but the timer.
+/**
+ * Whether a path is a live session screen. Those stay narrow on purpose: room to think, and nothing
+ * but the timer. Every other page uses the wide, two-column layout on desktop.
+ *
+ * @param {string} path - The current path.
+ * @returns {boolean} True for /session and /listen/session/:id.
+ */
 const isSessionScreen = (path) => path === '/session' || path.startsWith('/listen/session/');
 
+/**
+ * The frame around every page: the top bar (logo, Help, the companion links, History, the bell and
+ * your account), the page itself, and the footer with crisis numbers for where you are.
+ *
+ * @returns {import('react').ReactElement} The frame, with the current page inside.
+ */
 export default function Layout() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();

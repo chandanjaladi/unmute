@@ -9,6 +9,19 @@ import { usePolling } from '../hooks/usePolling';
 import { useNow } from '../hooks/useNow';
 import { formatCents, formatClock } from '../session/options';
 
+/**
+ * One person waiting: their shared name (or Anonymous), language, length, how long they've waited,
+ * what accepting pays, and whether they asked for this companion by name.
+ *
+ * @param {object} props
+ * @param {{id: number, language: string, minutes: number, displayName: string | null, requestedAt: string,
+ *   direct: boolean, earningsCents: number}} props.request - The request.
+ * @param {number} props.now - The current time in milliseconds, for the waiting clock.
+ * @param {boolean} props.busy - True while another action is running; disables the buttons.
+ * @param {() => void} props.onAccept - Called to accept.
+ * @param {() => void} props.onDecline - Called to decline (only offered when asked for by name).
+ * @returns {import('react').ReactElement} The card.
+ */
 function RequestCard({ request, now, busy, onAccept, onDecline }) {
   const waited = Math.max(0, Math.floor((now - Date.parse(request.requestedAt)) / 1000));
   const who = request.displayName || 'Anonymous';
@@ -40,8 +53,13 @@ function RequestCard({ request, now, busy, onAccept, onDecline }) {
   );
 }
 
-// The companion's home: say you're available, pick your languages, and take a request.
-// The page checks in every couple of seconds, which is also how the server knows you're here.
+/**
+ * The companion's home: say you're available, pick your languages, and take a request. Polls every
+ * couple of seconds, which is also how the server knows the companion is here. Requests made for them by
+ * name show even while they're away. The tab title shows how many are waiting.
+ *
+ * @returns {import('react').ReactElement} The Listen page.
+ */
 function Dashboard() {
   const navigate = useNavigate();
   const { data, setData, error, refresh } = usePolling(() => api.get('/api/listener/dashboard'));
@@ -62,6 +80,12 @@ function Dashboard() {
 
   const languages = draftLanguages ?? data.languages;
 
+  /**
+   * Runs an action, showing its error if it fails and reloading so the page reflects what happened.
+   *
+   * @param {() => Promise<any>} action - The action.
+   * @returns {Promise<any>} What the action returned, or null if it failed.
+   */
   const run = async (action) => {
     setActionError('');
     setBusy(true);
@@ -76,6 +100,13 @@ function Dashboard() {
     }
   };
 
+  /**
+   * Saves availability and languages.
+   *
+   * @param {boolean} available - Whether to be available.
+   * @param {string[]} nextLanguages - The languages to listen in.
+   * @returns {Promise<any>} Resolves once saved or failed.
+   */
   const save = (available, nextLanguages) =>
     run(async () => {
       const result = await api.put('/api/listener/availability', { available, languages: nextLanguages });
@@ -84,18 +115,36 @@ function Dashboard() {
       refresh();
     });
 
+  /**
+   * Changes the languages. While available, the change is saved straight away, and choosing none
+   * means going away.
+   *
+   * @param {string[]} next - The new languages.
+   */
   const changeLanguages = (next) => {
     setDraftLanguages(next);
     // While available, a change applies straight away (and going to none means going away).
     if (data.available) save(next.length > 0, next);
   };
 
+  /**
+   * Accepts a request and goes to its session screen.
+   *
+   * @param {number} id - The session.
+   * @returns {Promise<any>} Resolves once done or failed.
+   */
   const accept = (id) =>
     run(async () => {
       await api.post(`/api/listener/requests/${id}/accept`);
       navigate(`/listen/session/${id}`);
     });
 
+  /**
+   * Declines a request made for this companion by name.
+   *
+   * @param {number} id - The session.
+   * @returns {Promise<any>} Resolves once done or failed.
+   */
   const decline = (id) =>
     run(async () => {
       await api.post(`/api/listener/requests/${id}/decline`);
@@ -174,6 +223,11 @@ function Dashboard() {
   );
 }
 
+/**
+ * The Listen page for companions; accounts for talking get a short note instead.
+ *
+ * @returns {import('react').ReactElement} The dashboard or the note.
+ */
 function Listen() {
   const { user } = useAuth();
   if (user.role !== 'listener') {
