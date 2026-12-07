@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Headphones, History, LifeBuoy, Wallet } from 'lucide-react';
+import { Headphones, History, LifeBuoy, ShieldCheck, Wallet } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { CrisisLine, useHelpline } from './CrisisNumbers';
 import HelplinePicker from './HelplinePicker';
@@ -49,6 +49,12 @@ export default function Layout() {
               </NavLink>
             </>
           )}
+          {user?.admin && (
+            <NavLink to="/admin" className="nav-link">
+              <ShieldCheck size={18} aria-hidden="true" />
+              <span className="nav-link__label">Review</span>
+            </NavLink>
+          )}
           {user && (
             <NavLink to="/history" className="nav-link">
               <History size={18} aria-hidden="true" />
@@ -77,8 +83,14 @@ export default function Layout() {
       </main>
 
       <footer className="footer">
-        <CrisisLine />
-        <HelplinePicker placement="up" label={helpline ? 'Other countries' : 'Find a helpline'} />
+        <div className="footer__crisis">
+          <CrisisLine />
+          <HelplinePicker placement="up" label={helpline ? 'Other countries' : 'Find a helpline'} />
+        </div>
+        <nav className="footer__links" aria-label="Legal">
+          <Link to="/terms">Terms</Link>
+          <Link to="/privacy">Privacy</Link>
+        </nav>
       </footer>
     </div>
   );

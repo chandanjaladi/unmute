@@ -4,6 +4,7 @@ import { History as HistoryIcon } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
+import ReportDialog from '../components/ReportDialog';
 import SplitPage from '../components/SplitPage';
 import { useSession } from '../session/SessionContext';
 import { formatCents, formatSpan } from '../session/options';
@@ -64,6 +65,7 @@ function Cost({ item }) {
  * @returns {import('react').ReactElement} The row.
  */
 function SessionRow({ item, onTalkAgain }) {
+  const [reporting, setReporting] = useState(false);
   const when = new Date(item.requestedAt);
   const talked = minutesTalked(item);
   const asTalker = item.role === 'talker';
@@ -93,6 +95,12 @@ function SessionRow({ item, onTalkAgain }) {
             <span className="sr-only">{item.companion.online ? ' (online now)' : ' (away)'}</span>
           </button>
         )}
+        {item.status === 'ended' && item.connectedAt && (
+          <button type="button" className="report-link" onClick={() => setReporting(true)}>
+            Report<span className="sr-only"> {name} from this session</span>
+          </button>
+        )}
+        {reporting && <ReportDialog sessionId={item.id} name={name} onClose={() => setReporting(false)} />}
       </div>
       <div className="history-item__cost">
         <Cost item={item} />

@@ -1,16 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { enablePush, pushEnabled, pushSupported } from '../alerts/push';
 import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import { api } from '../api/client';
 import { POLL_MS, usePolling } from '../hooks/usePolling';
 import { formatCents } from '../session/options';
 
-/**
- * Whether this browser can show desktop notifications at all.
- *
- * @returns {boolean} True if the Notification API exists.
- */
-const canAlert = () => typeof window !== 'undefined' && 'Notification' in window;
 
 /**
  * How long ago something happened, in short words.
@@ -37,41 +32,21 @@ const title = (n) => `${n.talkerName || 'Someone'} asked for you`;
 /**
  * The bell in the top bar, for companions: people who asked for them by name while they were away.
  * Checks every few seconds on any page and shows an unread count. Opening it marks everything read.
- * With desktop alerts on, a new request also pops up outside the browser while any Unmute tab is open.
+ * It also offers to turn on push alerts, which reach the companion even when no Unmute tab is open.
  *
  * @returns {import('react').ReactElement} The bell button and, when open, its panel.
  */
 export default function NotificationBell() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [permission, setPermission] = useState(() => (canAlert() ? Notification.permission : 'unsupported'));
-  const seen = useRef(null); // ids already known, so only new ones raise a desktop alert
+  const [alertsOn, setAlertsOn] = useState(false);
+  const [alertsError, setAlertsError] = useState('');
   const rootRef = useRef(null);
   const panelId = useId();
 
   const { data, setData } = usePolling(() => api.get('/api/notifications'), { ms: POLL_MS * 5 });
   const items = data ?? [];
   const unread = items.filter((n) => !n.read).length;
-
-  // Desktop alerts for requests that arrive while the app is open.
-  useEffect(() => {
-    if (!data) return;
-    const known = seen.current;
-    seen.current = new Set(data.map((n) => n.id));
-    if (!known || permission !== 'granted') return;
-    data
-      .filter((n) => !known.has(n.id) && !n.read && n.stillWaiting)
-      .forEach((n) => {
-        const alert = new Notification(title(n), {
-          body: `${n.language} · ${n.minutes} min · you'd earn ${formatCents(n.earningsCents)}`,
-          tag: `unmute-${n.id}`,
-        });
-        alert.onclick = () => {
-          window.focus();
-          navigate('/listen');
-        };
-      });
-  }, [data, permission, navigate]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -100,11 +75,27 @@ export default function NotificationBell() {
   };
 
   /**
-   * Asks the browser for permission to show desktop alerts.
+   * Turns on push alerts in this browser, so requests reach the companion even when Unmute is closed.
    *
-   * @returns {Promise<void>} Resolves once the person has answered.
+   * @returns {Promise<void>} Resolves once on, or once the reason it couldn't is shown.
    */
-  const enableAlerts = async () => setPermission(await Notification.requestPermission());
+  const enableAlerts = async () => {
+    setAlertsError('');
+    try {
+      await enablePush();
+      setAlertsOn(true);
+    } catch (err) {
+      setAlertsError(err.message);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    pushEnabled().then((on) => !cancelled && setAlertsOn(on));
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   /**
    * Closes the panel and goes to the Listen page, where the waiting request is.
@@ -147,14 +138,13 @@ export default function NotificationBell() {
               ))}
             </ul>
           )}
-          {permission === 'default' && (
+          {alertsError && <p className="muted" role="alert">{alertsError}</p>}
+          {pushSupported() && !alertsOn && (
             <button type="button" className="btn btn--secondary btn--sm btn--block" onClick={enableAlerts}>
-              Turn on desktop alerts
+              Alert me even when Unmute is closed
             </button>
           )}
-          {permission === 'denied' && (
-            <p className="muted">Desktop alerts are blocked for this site in your browser settings.</p>
-          )}
+          {alertsOn && <p className="muted">Alerts are on in this browser.</p>}
         </div>
       )}
     </span>

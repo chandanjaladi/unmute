@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { CircleCheck, Headphones, Plus, PhoneOff } from 'lucide-react';
 import { api } from '../api/client';
+import { FeedbackForm, ReportOrBlock } from '../components/AfterSession';
 import Alert from '../components/Alert';
 import Ring, { secondsLeft, secondsTalked } from '../components/Ring';
 import { clockOffset, usePolling } from '../hooks/usePolling';
@@ -274,6 +275,13 @@ function Summary({ view, done, talkAgain }) {
           </button>
         </div>
       </div>
+
+      {name && (
+        <div className="card stack after-session">
+          <FeedbackForm sessionId={view.id} initialRating={view.myRating} role="talker" />
+          <ReportOrBlock sessionId={view.id} name={name} />
+        </div>
+      )}
     </div>
   );
 }

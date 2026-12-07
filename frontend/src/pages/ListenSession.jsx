@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CircleCheck, PhoneOff } from 'lucide-react';
 import { api } from '../api/client';
+import { FeedbackForm, ReportOrBlock } from '../components/AfterSession';
 import Alert from '../components/Alert';
 import Ring, { secondsLeft, secondsTalked } from '../components/Ring';
 import { clockOffset, usePolling } from '../hooks/usePolling';
@@ -98,6 +99,12 @@ function ListenSession() {
             <Link to="/earnings" className="btn btn--secondary btn--lg">See earnings</Link>
           </div>
         </div>
+        {view.status === 'ended' && (
+          <div className="card stack after-session">
+            <FeedbackForm sessionId={view.id} initialRating={view.myRating} role="companion" />
+            <ReportOrBlock sessionId={view.id} name={who} />
+          </div>
+        )}
       </div>
     );
   }

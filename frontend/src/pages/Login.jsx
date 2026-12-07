@@ -75,6 +75,7 @@ function Login({ role }) {
           <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={submitting}>
             {submitting ? 'Logging in…' : 'Log in'}
           </button>
+          <p className="center"><Link to="/forgot-password">Forgot password?</Link></p>
         </form>
       </div>
 

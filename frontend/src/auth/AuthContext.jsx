@@ -10,6 +10,11 @@ import { api } from '../api/client';
  * @property {string} email - Email address.
  * @property {string} username - Username.
  * @property {'speaker' | 'listener'} role - 'listener' for companions, 'speaker' for people who talk.
+ * @property {boolean} guest - True for guest accounts (no email or password).
+ * @property {boolean} admin - True for admins, who review reports and approve companions.
+ * @property {'pending' | 'approved' | 'declined' | null} companionStatus - Companions only: their application.
+ * @property {boolean} pledged - Companions only: whether they've taken the companion pledge.
+ * @property {boolean} emailAlerts - Companions only: whether they're emailed when asked for while away.
  */
 
 const AuthContext = createContext(null);
@@ -103,10 +108,38 @@ export function AuthProvider({ children }) {
     [],
   );
 
+  /**
+   * Continues without an account: the server makes a guest account and logs it in.
+   *
+   * @returns {Promise<User>} The guest account.
+   */
+  const continueAsGuest = useCallback(async () => {
+    const me = await api.post('/api/auth/guest', { acceptTerms: true });
+    setUser(me);
+    return me;
+  }, []);
+
+  /**
+   * Reloads the logged-in account, after something about it changed on the server (such as taking
+   * the companion pledge).
+   *
+   * @returns {Promise<User | null>} The account, or null if no longer logged in.
+   */
+  const refresh = useCallback(async () => {
+    try {
+      const me = await api.get('/api/auth/me');
+      setUser(me);
+      return me;
+    } catch {
+      setUser(null);
+      return null;
+    }
+  }, []);
+
   /** What pages get from {@link useAuth}; rebuilt only when something in it changes. */
   const value = useMemo(
-    () => ({ user, loading, login, signup, logout, updateProfile, changePassword }),
-    [user, loading, login, signup, logout, updateProfile, changePassword],
+    () => ({ user, loading, login, signup, logout, updateProfile, changePassword, continueAsGuest, refresh }),
+    [user, loading, login, signup, logout, updateProfile, changePassword, continueAsGuest, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -116,7 +149,8 @@ export function AuthProvider({ children }) {
  * Who is logged in, and the account actions.
  *
  * @returns {{user: User | null, loading: boolean, login: Function, signup: Function, logout: Function,
- *   updateProfile: Function, changePassword: Function}} The auth state and actions. `loading` is true until
+ *   updateProfile: Function, changePassword: Function, continueAsGuest: Function, refresh: Function}} The auth
+ *   state and actions. `loading` is true until
  *   the first check of who is logged in has finished.
  * @throws {Error} If used outside an AuthProvider.
  */

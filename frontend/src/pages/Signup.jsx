@@ -6,7 +6,7 @@ import AuthPoints from '../components/AuthPoints';
 import RoleSwitch from '../components/RoleSwitch';
 import SplitPage from '../components/SplitPage';
 
-const EMPTY = { name: '', email: '', username: '', password: '' };
+const EMPTY = { name: '', email: '', username: '', password: '', acceptTerms: false };
 
 /**
  * The sign-up page, for either kind of account. Afterwards it goes to the matching login page,
@@ -46,7 +46,10 @@ function Signup({ role }) {
     setSubmitting(true);
     try {
       const { name, email, username, password } = form;
-      await signup({ name: name.trim(), email: email.trim(), username: username.trim(), password }, { asListener });
+      await signup(
+        { name: name.trim(), email: email.trim(), username: username.trim(), password, acceptTerms: form.acceptTerms },
+        { asListener },
+      );
       navigate(asListener ? '/listener-login' : '/login', {
         state: { notice: 'Account created. You can log in now.', from: location.state?.from },
       });
@@ -95,6 +98,14 @@ function Signup({ role }) {
                    required />
             <span className="field__hint" id="password-hint">At least 8 characters.</span>
           </div>
+          <label className="check">
+            <input type="checkbox" checked={form.acceptTerms} required
+                   onChange={(e) => setForm({ ...form, acceptTerms: e.target.checked })} />
+            <span>
+              I'm 18 or older and agree to the <Link to="/terms" target="_blank">Terms</Link> and
+              the <Link to="/privacy" target="_blank">Privacy policy</Link>.
+            </span>
+          </label>
           <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}
           </button>

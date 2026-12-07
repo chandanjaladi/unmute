@@ -9,16 +9,21 @@ import { SessionProvider } from './session/SessionContext';
 import AccountSettings from './pages/AccountSettings';
 import Help from './pages/Help';
 import History from './pages/History';
+import Admin from './pages/Admin';
 import Earnings from './pages/Earnings';
+import ForgotPassword from './pages/ForgotPassword';
 import Home from './pages/Home';
 import Listen from './pages/Listen';
 import ListenSession from './pages/ListenSession';
 import Login from './pages/Login';
 import NotFound from './pages/NotFound';
 import Payment from './pages/Payment';
+import Privacy from './pages/Privacy';
+import ResetPassword from './pages/ResetPassword';
 import Session from './pages/Session';
 import Signup from './pages/Signup';
 import SpeakerEntry from './pages/SpeakerEntry';
+import Terms from './pages/Terms';
 
 // Addresses used by the old server-rendered pages, so old links and bookmarks still land somewhere.
 const LEGACY_REDIRECTS = {
@@ -75,7 +80,15 @@ function App({ showIntro = true }) {
                 <Route path="/listen/session/:id" element={<RequireAuth><ListenSession /></RequireAuth>} />
                 <Route path="/earnings" element={<RequireAuth><Earnings /></RequireAuth>} />
 
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+
+                {/* Admins: reports and companion applications */}
+                <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
+
                 <Route path="/help" element={<Help />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
 
                 {Object.entries(LEGACY_REDIRECTS).map(([from, to]) => (
                   <Route key={from} path={from} element={<Navigate to={to} replace />} />
