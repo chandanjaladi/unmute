@@ -47,6 +47,9 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `/account` | Name, email and password (logged in) |
 | `/history` | Past sessions (logged in) |
 | `/help` | How Unmute works, and where to get urgent help |
+| `/terms`, `/privacy` | Terms of service and Privacy policy (plain-language drafts: have a lawyer review before launch) |
+| `/forgot-password`, `/reset-password` | Ask for a reset link by email; choose a new password from the link |
+| `/admin` | Admins: review reports (dismiss or suspend) and approve companions |
 
 ## API
 
@@ -57,6 +60,8 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `POST` | `/api/auth/login`, `/api/auth/listener-login` | Start a session (cookie) |
 | `GET` / `PUT` | `/api/auth/me` | Current user / update own name and email |
 | `PUT` | `/api/auth/password` | Change password (needs the current one) |
+| `POST` | `/api/auth/guest` | Continue without an account (`{"acceptTerms": true}`) |
+| `POST` | `/api/auth/forgot-password`, `/api/auth/reset-password` | Email a reset link / set a new password with it |
 | `POST` | `/api/auth/logout` | End the session |
 | `GET` / `POST` | `/api/sessions` | Your sessions (talked or listened) / book one (optional `companionId` to ask for someone again) |
 | `GET` | `/api/sessions/{id}` | Follow a session (both sides poll this) |
@@ -71,5 +76,29 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `PUT` | `/api/listener/bank-account` | Companions: add or replace the payout account |
 | `POST` | `/api/listener/payouts` | Companions: transfer `{"amountCents"}` to the bank (demo: recorded, no money moves) |
 | `GET` / `POST` | `/api/notifications`, `/api/notifications/read` | Your notifications (asked for while away) / mark them read |
+| `POST` | `/api/sessions/{id}/report`, `/block`, `/feedback` | Report or block the other person; rate how it felt (1-5) |
+| `GET` / `POST` | `/api/blocks`, `/api/blocks/{id}/remove` | People you've blocked / unblock |
+| `POST` | `/api/listener/pledge` | Companions: take the pledge (then an admin reviews them) |
+| `PUT` | `/api/listener/email-alerts` | Companions: email me when asked for while away |
+| `GET` / `POST` | `/api/push/key`, `/api/push/subscriptions`, `/remove` | Push alerts: the app's key / turn on / turn off in this browser |
+| `GET` | `/api/admin/reports`, `/api/admin/companions` | Admins: reports and companion applications |
+| `POST` | `/api/admin/reports/{id}/review`, `/api/admin/companions/{id}` | Admins: dismiss or suspend; approve or decline |
+| `GET` | `/api/config` | Servers browsers use to connect voice calls |
+| WebSocket | `/ws/calls?session={id}` | Voice call setup between a running session's two people (audio itself is browser to browser) |
+
+## Settings
+
+Set in `backend/src/main/resources/application.properties` (or as `--name=value` when starting).
+
+| Setting | What it does |
+|---|---|
+| `unmute.admin.usernames` | Comma-separated usernames that can use `/admin`. Empty by default. |
+| `unmute.public-url` | Where people open the app; links in emails point here. |
+| `spring.mail.host` (+ port, username, password) | SMTP server for email. Without it, emails are written to the backend log. |
+| `unmute.mail.from` | The From address on emails. |
+| `unmute.webrtc.ice-servers` | STUN/TURN servers for calls. Google's free STUN works on most networks; strict networks also need a TURN server (`unmute.webrtc.turn-username`, `unmute.webrtc.turn-credential`). |
+| `unmute.push.public-key`, `unmute.push.private-key` | VAPID keys for push alerts. If unset, a pair is generated once and kept in the database. |
+
+The contact address shown in the Terms and Privacy policy is in `frontend/src/legal/contact.js`.
 
 Every `POST`/`PUT` must send the `XSRF-TOKEN` cookie's value in an `X-XSRF-TOKEN` header.
