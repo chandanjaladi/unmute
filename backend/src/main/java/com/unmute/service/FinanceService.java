@@ -7,6 +7,7 @@ import com.unmute.model.Payout;
 import com.unmute.model.TalkSession;
 import com.unmute.model.User;
 import com.unmute.repository.BankAccountRepository;
+import com.unmute.repository.FeedbackRepository;
 import com.unmute.repository.PayoutRepository;
 import com.unmute.repository.TalkSessionRepository;
 import com.unmute.repository.UserRepository;
@@ -36,6 +37,8 @@ public class FinanceService {
     private final BankAccountRepository banks;
     /** Where transfers are stored. */
     private final PayoutRepository payouts;
+    /** Where feedback is stored, for the companion's rating. */
+    private final FeedbackRepository feedback;
     /** The clock "now" is read from. */
     private final Clock clock;
 
@@ -46,14 +49,16 @@ public class FinanceService {
      * @param sessions where sessions (and so earnings) are stored
      * @param banks    where payout accounts are stored
      * @param payouts  where transfers are stored
+     * @param feedback where feedback is stored, for the companion's rating
      * @param clock    the clock "now" is read from
      */
     public FinanceService(UserRepository users, TalkSessionRepository sessions, BankAccountRepository banks,
-                          PayoutRepository payouts, Clock clock) {
+                          PayoutRepository payouts, FeedbackRepository feedback, Clock clock) {
         this.users = users;
         this.sessions = sessions;
         this.banks = banks;
         this.payouts = payouts;
+        this.feedback = feedback;
         this.clock = clock;
     }
 
@@ -61,7 +66,7 @@ public class FinanceService {
      * Everything the Earnings page shows. The balance is worked out from the ledger: earned minus transferred.
      *
      * @param username the caller's username
-     * @return balance, totals, bank account, earnings and transfers
+     * @return balance, totals, bank account, earnings, transfers and their rating
      * @throws ApiException 403 for non-companions
      */
     public Finances finances(String username) {
@@ -75,7 +80,9 @@ public class FinanceService {
                 Pricing.COMPANION_PERCENT,
                 banks.findByOwner(me).map(FinanceService::view).orElse(null),
                 sessions.findEarnings(me).stream().map(FinanceService::earning).toList(),
-                payouts.findByListenerOrderByCreatedAtDesc(me).stream().map(FinanceService::view).toList());
+                payouts.findByListenerOrderByCreatedAtDesc(me).stream().map(FinanceService::view).toList(),
+                feedback.averageForCompanion(me),
+                feedback.countForCompanion(me));
     }
 
     /**

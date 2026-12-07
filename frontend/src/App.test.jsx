@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import App from './App';
 
 /**
@@ -84,7 +85,10 @@ test('top bar offers Help and Log in when logged out', async () => {
   expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
 });
 
-const lena = { id: 3, name: 'Lena Das', email: 'lena@example.test', username: 'lena', role: 'listener' };
+const lena = {
+  id: 3, name: 'Lena Das', email: 'lena@example.test', username: 'lena', role: 'listener',
+  companionStatus: 'approved', pledged: true, emailAlerts: false,
+};
 
 /**
  * Goes through Choose and Confirm to the Join page.
@@ -170,11 +174,24 @@ function fakeSession(overrides = {}) {
 const joinsLena = (state) =>
   Object.assign(state, { status: 'active', connectedAt: new Date().toISOString(), companion: { id: 3, name: 'Lena', online: true } });
 
-test('logged-out talkers are asked to log in before joining', async () => {
+test('logged-out talkers can log in or continue as a guest', async () => {
+  const guest = { id: 9, name: 'Guest', email: null, username: 'guest-1a2b3c4d', role: 'speaker', guest: true };
+  let guestBody;
+  mockApi({
+    '/api/auth/guest': (options) => {
+      guestBody = JSON.parse(options.body);
+      return jsonResponse(201, guest);
+    },
+  });
   await bookAndReachJoin();
   expect(within(screen.getByRole('main')).getByRole('link', { name: 'Log in' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/signup');
+  expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute('href', '/signup');
+  expect(screen.getByText(/By continuing as a guest/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Join session' })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Continue as a guest' }));
+  expect(guestBody).toEqual({ acceptTerms: true });
+  expect(await screen.findByRole('button', { name: 'Join session' })).toBeInTheDocument();
 });
 
 test('the name you share may only contain letters', async () => {
@@ -698,4 +715,224 @@ test('when the companion ends early, the talker only pays for the minutes talked
   expect(await screen.findByText(/Lena ended early, so you only pay for the minutes you talked/)).toBeInTheDocument();
   expect(screen.getByText('$2.87')).toBeInTheDocument();
   expect(screen.getByText('Lena ended the session.')).toBeInTheDocument();
+});
+
+describe('accounts, safety and calls', () => {
+  test('signing up needs agreeing to the terms, which is sent along', async () => {
+    let body;
+    mockApi({ '/api/auth/signup': (options) => { body = JSON.parse(options.body); return jsonResponse(201, alice); } });
+    renderAt('/signup');
+    await userEvent.type(await screen.findByLabelText('Full name'), 'Alice Rao');
+    await userEvent.type(screen.getByLabelText('Email'), 'alice@example.test');
+    await userEvent.type(screen.getByLabelText('Username'), 'alice');
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse');
+    const terms = screen.getByRole('checkbox', { name: /agree to the Terms/ });
+    expect(terms).toBeRequired();
+    await userEvent.click(terms);
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(body).toMatchObject({ username: 'alice', acceptTerms: true }));
+  });
+
+  test('a forgotten password can be reset by email', async () => {
+    let asked;
+    mockApi({
+      '/api/auth/forgot-password': (options) => {
+        asked = JSON.parse(options.body);
+        return Promise.resolve({ status: 204, ok: true });
+      },
+    });
+    renderAt('/login');
+    await userEvent.click(await screen.findByRole('link', { name: 'Forgot password?' }));
+    await userEvent.type(await screen.findByLabelText('Email'), 'asha@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
+    expect(asked).toEqual({ email: 'asha@example.test' });
+  });
+
+  test('a reset link sets a new password and goes to login', async () => {
+    let body;
+    mockApi({
+      '/api/auth/reset-password': (options) => {
+        body = JSON.parse(options.body);
+        return Promise.resolve({ status: 204, ok: true });
+      },
+    });
+    renderAt('/reset-password?token=abc123');
+    await userEvent.type(await screen.findByLabelText('New password'), 'battery-staple');
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'battery-stapler');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("The passwords don't match.");
+
+    await userEvent.clear(screen.getByLabelText('Confirm new password'));
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'battery-staple');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByText('Password changed. You can log in now.')).toBeInTheDocument();
+    expect(body).toEqual({ token: 'abc123', newPassword: 'battery-staple' });
+  });
+
+  test('the terms and privacy pages are linked from every page', async () => {
+    renderAt('/');
+    const legal = await screen.findByRole('navigation', { name: 'Legal' });
+    await userEvent.click(within(legal).getByRole('link', { name: 'Terms' }));
+    expect(await screen.findByRole('heading', { name: 'Terms of service' })).toBeInTheDocument();
+    expect(screen.getByText(/not a crisis or emergency service/)).toBeInTheDocument();
+    await userEvent.click(within(legal).getByRole('link', { name: 'Privacy' }));
+    expect(await screen.findByRole('heading', { name: 'Privacy policy' })).toBeInTheDocument();
+    expect(screen.getByText(/never record or store the audio of a call/)).toBeInTheDocument();
+  });
+
+  test('after a session, the talker can say how it felt and report the companion', async () => {
+    const server = fakeSession();
+    joinsLena(server.state);
+    let feedback;
+    let report;
+    server.routes['/api/sessions/7/feedback'] = (options) => {
+      feedback = JSON.parse(options.body);
+      return Promise.resolve({ status: 204, ok: true });
+    };
+    server.routes['/api/sessions/7/report'] = (options) => {
+      report = JSON.parse(options.body);
+      return jsonResponse(201);
+    };
+    mockApi(server.routes);
+    await bookAndReachJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+    // No WebRTC in the test browser: the call panel says so rather than failing.
+    expect(await screen.findByText(/Voice calls don't work in this browser/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'End session' }));
+    await userEvent.click(screen.getByRole('button', { name: 'End now' }));
+
+    await screen.findByRole('heading', { name: 'Thank you for talking' });
+    await userEvent.click(screen.getByRole('radio', { name: /Good/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText(/Thank you for telling us/)).toBeInTheDocument();
+    expect(feedback).toEqual({ rating: 4, comment: '' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Report' }));
+    const dialog = screen.getByRole('dialog', { name: 'Report Lena' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send report' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose what happened.');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Rude, threatening/ }));
+    await userEvent.type(within(dialog).getByLabelText(/Tell us more/), 'Was unkind');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByRole('dialog', { name: 'Thank you for telling us' })).toBeInTheDocument();
+    expect(report).toEqual({ reason: 'HARASSMENT', details: 'Was unkind', alsoBlock: true });
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText("You won't be matched with Lena again.")).toBeInTheDocument();
+  });
+
+  test('new companions take the pledge, then wait for review', async () => {
+    let me = { ...lena, companionStatus: 'pending', pledged: false };
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, me),
+      '/api/notifications': () => jsonResponse(200, []),
+      '/api/listener/pledge': () => {
+        me = { ...me, pledged: true };
+        return Promise.resolve({ status: 204, ok: true });
+      },
+    });
+    renderAt('/listen');
+    const button = await screen.findByRole('button', { name: 'Take the pledge' });
+    expect(button).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'I agree to the companion pledge' }));
+    await userEvent.click(button);
+    expect(await screen.findByRole('heading', { name: "We're reviewing your application" })).toBeInTheDocument();
+  });
+
+  test('admins review reports', async () => {
+    const root = { ...alice, username: 'root', admin: true };
+    let decision;
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, root),
+      '/api/admin/reports?status=open': () => jsonResponse(200, [{
+        id: 5, reason: 'harassment', details: 'Was rude', createdAt: new Date().toISOString(), status: 'open',
+        reporterRole: 'talker', sessionId: 7, sessionLanguage: 'Telugu', minutesTogether: 12, reviewNote: null,
+        reported: { id: 3, username: 'lena', name: 'Lena Das', role: 'listener', guest: false, suspended: false, reportCount: 1 },
+      }]),
+      '/api/admin/reports/5/review': (options) => {
+        decision = JSON.parse(options.body);
+        return jsonResponse(200, { id: 5 });
+      },
+    });
+    renderAt('/admin');
+    expect(await screen.findByText('Rude, threatening or bullying')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Note (optional)'), 'Confirmed');
+    await userEvent.click(screen.getByRole('button', { name: 'Suspend lena' }));
+    expect(await screen.findByRole('heading', { name: 'Nothing here' })).toBeInTheDocument();
+    expect(decision).toEqual({ action: 'suspend', note: 'Confirmed' });
+  });
+
+  test('guests see what being a guest means on their account page', async () => {
+    const guest = { id: 9, name: 'Guest', email: null, username: 'guest-1a2b3c4d', role: 'speaker', guest: true };
+    mockApi({ '/api/auth/me': () => jsonResponse(200, guest), '/api/blocks': () => jsonResponse(200, []) });
+    renderAt('/account');
+    expect(await screen.findByRole('heading', { name: "You're using Unmute as a guest" })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+    expect(await screen.findByText("You haven't blocked anyone.")).toBeInTheDocument();
+  });
+});
+
+describe('accessibility (axe)', () => {
+  /**
+   * Runs axe on the whole page and lists what it finds, so a failure names the problem.
+   *
+   * @returns {Promise<string[]>} One line per problem: rule id, then the elements involved.
+   */
+  async function problems() {
+    // jsdom draws nothing, so axe can't measure colour contrast here; that's checked against the palette instead.
+    const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+    return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+  }
+
+  const pages = [
+    ['home', '/', {}, 'Say it out loud.'],
+    ['log in', '/login', {}, 'Welcome back'],
+    ['sign up', '/signup', {}, 'Create your account'],
+    ['help', '/help', {}, 'Help'],
+    ['terms', '/terms', {}, 'Terms of service'],
+    ['forgot password', '/forgot-password', {}, 'Forgot your password?'],
+    ['account', '/account', { '/api/auth/me': () => jsonResponse(200, alice), '/api/blocks': () => jsonResponse(200, []) }, 'Alice Rao'],
+    ['history', '/history', { '/api/auth/me': () => jsonResponse(200, alice), '/api/sessions': () => jsonResponse(200, []) }, 'No sessions yet'],
+    ['listen', '/listen', {
+      '/api/auth/me': () => jsonResponse(200, lena),
+      '/api/notifications': () => jsonResponse(200, []),
+      '/api/listener/dashboard': () => jsonResponse(200, { available: true, languages: ['English'], activeSessionId: null, requests: [] }),
+    }, 'No one is waiting'],
+  ];
+
+  test.each(pages)('the %s page has no problems axe can find', async (_name, path, routes, heading) => {
+    mockApi(routes);
+    renderAt(path);
+    await screen.findByRole('heading', { name: heading });
+    expect(await problems()).toEqual([]);
+  });
+
+  test('the report dialog has no problems axe can find', async () => {
+    const start = Date.now() - 60 * 60_000;
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, alice),
+      '/api/sessions': () => jsonResponse(200, [{
+        id: 7, status: 'ended', role: 'talker', language: 'Tamil', minutes: 30, bookedMinutes: 30,
+        requestedAt: new Date(start).toISOString(), connectedAt: new Date(start).toISOString(),
+        endedAt: new Date(start + 12 * 60_000).toISOString(), amountCents: 644, refunded: false,
+        companion: { id: 3, name: 'Lena', online: false },
+      }]),
+    });
+    renderAt('/history');
+    await screen.findByText(/with Lena/);
+    await userEvent.click(screen.getByRole('button', { name: /Report Lena/ }));
+    expect(screen.getByRole('dialog', { name: 'Report Lena' })).toBeInTheDocument();
+    expect(await problems()).toEqual([]);
+  });
+
+  test('the first Tab reaches a skip link to the page content', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Say it out loud.' });
+    await userEvent.tab();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
+  });
 });

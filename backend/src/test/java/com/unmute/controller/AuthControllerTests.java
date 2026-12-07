@@ -2,6 +2,7 @@ package com.unmute.controller;
 
 import com.unmute.model.User;
 import com.unmute.repository.UserRepository;
+import com.unmute.safety.RateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,9 +40,14 @@ class AuthControllerTests {
     @Autowired
     PasswordEncoder passwordEncoder;
 
-    /** Starts each test with no accounts. */
+    /** Limits attempts; cleared before each test so tests don't add up to a limit. */
+    @Autowired
+    RateLimiter rateLimiter;
+
+    /** Starts each test with no accounts and no counted attempts. */
     @BeforeEach
     void clean() {
+        rateLimiter.clear();
         userRepository.deleteAll();
     }
 
@@ -54,7 +60,7 @@ class AuthControllerTests {
      */
     private static String signupJson(String username, String email) {
         return """
-                {"name":"Test User","email":"%s","username":"%s","password":"correct-horse"}
+                {"name":"Test User","email":"%s","username":"%s","password":"correct-horse","acceptTerms":true}
                 """.formatted(email, username);
     }
 
@@ -157,7 +163,7 @@ class AuthControllerTests {
     @Test
     void invalidSignupIsBadRequestWithMessage() throws Exception {
         mvc.perform(post("/api/auth/signup").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"A\",\"email\":\"a@example.test\",\"username\":\"abc\",\"password\":\"short\"}"))
+                        .content("{\"name\":\"A\",\"email\":\"a@example.test\",\"username\":\"abc\",\"password\":\"short\",\"acceptTerms\":true}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Password must be 8 to 72 characters"));
     }

@@ -15,7 +15,7 @@
   /* Text */
   --ink: #2e2a24; /* bark */
   --ink-soft: #5c5348;
-  --ink-muted: #8a7f70;
+  --ink-muted: #6b6357; /* darkened to meet 4.5:1 for small text on every surface */
 
   /* Brand */
   --moss: #56624a;
@@ -23,6 +23,7 @@
   --moss-tint: #e4e8da;
   --clay: #b5683f;
   --clay-tint: #f3e2d6;
+  --clay-text: #945533; /* clay for text: 4.5:1 or better on every surface; --clay stays for icons and dots */
 
   /* Feedback */
   --danger: #9c3f2b;

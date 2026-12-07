@@ -81,7 +81,7 @@ const FAQ = [
   },
   {
     q: "What isn't ready yet?",
-    a: <p>Voice calling and real payments are still being built. Checkout is a demo and takes no money.</p>,
+    a: <p>Real payments are still being built. Checkout is a demo and takes no money, and companions' transfers are recorded but not paid out yet.</p>,
   },
 ];
 

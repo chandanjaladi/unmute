@@ -262,6 +262,11 @@ function Earnings() {
               <div><dt>Earned</dt><dd>{formatCents(finances.totalEarnedCents)}</dd></div>
               <div><dt>Transferred</dt><dd>{formatCents(finances.paidOutCents)}</dd></div>
             </dl>
+            <p className="muted">
+              {finances.ratingCount
+                ? `People rated their sessions with you ${finances.averageRating.toFixed(1)} out of 5 (${finances.ratingCount} ${finances.ratingCount === 1 ? 'rating' : 'ratings'}).`
+                : 'No ratings yet. People can say how a session felt when it ends.'}
+            </p>
             {notice && <Alert tone="success">{notice}</Alert>}
             {/* Remounts when the balance changes, so the amount starts at the new balance. */}
             <Transfer key={finances.balanceCents} finances={finances}

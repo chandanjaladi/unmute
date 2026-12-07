@@ -4,6 +4,8 @@ import { Headphones, Heart } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
+import AlertSettings from '../components/AlertSettings';
+import CompanionApplication from '../components/CompanionApplication';
 import LanguagePicker from '../components/LanguagePicker';
 import { usePolling } from '../hooks/usePolling';
 import { useNow } from '../hooks/useNow';
@@ -174,6 +176,7 @@ function Dashboard() {
             <LanguagePicker multiple value={languages} onChange={changeLanguages} label="Languages you can listen in" />
           </div>
         </section>
+        <AlertSettings />
       </div>
 
       <div className="split__main">
@@ -224,7 +227,8 @@ function Dashboard() {
 }
 
 /**
- * The Listen page for companions; accounts for talking get a short note instead.
+ * The Listen page for companions: their application until they're approved, then the dashboard.
+ * Accounts for talking get a short note instead.
  *
  * @returns {import('react').ReactElement} The dashboard or the note.
  */
@@ -237,6 +241,20 @@ function Listen() {
         <h1 className="title-md">This page is for companions</h1>
         <p>Companions listen to people who want to talk. You can sign up as one with a separate account.</p>
         <Link to="/listener-signup" className="btn btn--primary empty__action">Become a companion</Link>
+      </div>
+    );
+  }
+  if (user.companionStatus !== 'approved') {
+    return (
+      <div className="split split--listen">
+        <div className="split__intro">
+          <header className="page-head page-head--start">
+            <span className="eyebrow">Companion</span>
+            <h1>Listen</h1>
+            <p>Be the calm voice someone is hoping for.</p>
+          </header>
+        </div>
+        <div className="split__main"><CompanionApplication /></div>
       </div>
     );
   }

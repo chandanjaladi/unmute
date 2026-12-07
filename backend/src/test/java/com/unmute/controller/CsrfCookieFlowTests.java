@@ -54,13 +54,13 @@ class CsrfCookieFlowTests {
 
         mvc.perform(post("/api/auth/signup").cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"A\",\"email\":\"a@example.test\",\"username\":\"alice\",\"password\":\"correct-horse\"}"))
+                        .content("{\"name\":\"A\",\"email\":\"a@example.test\",\"username\":\"alice\",\"password\":\"correct-horse\",\"acceptTerms\":true}"))
                 .andExpect(status().isCreated());
 
         // A token that doesn't match the cookie is refused.
         mvc.perform(post("/api/auth/signup").cookie(xsrf).header("X-XSRF-TOKEN", "forged")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"B\",\"email\":\"b@example.test\",\"username\":\"bob\",\"password\":\"correct-horse\"}"))
+                        .content("{\"name\":\"B\",\"email\":\"b@example.test\",\"username\":\"bob\",\"password\":\"correct-horse\",\"acceptTerms\":true}"))
                 .andExpect(status().isForbidden());
     }
 }

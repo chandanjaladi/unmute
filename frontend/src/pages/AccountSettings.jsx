@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Headphones, History, LogOut } from 'lucide-react';
+import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
 
@@ -141,8 +142,66 @@ function PasswordForm() {
 }
 
 /**
- * Your account: who you are, links to History (and becoming a companion), logging out, and the
- * profile and password forms. Only reachable through RequireAuth.
+ * The people you've blocked, as you knew them, with a way to unblock each.
+ *
+ * @returns {import('react').ReactElement} The list, or a note that there's nobody.
+ */
+function BlockedPeople() {
+  const [blocks, setBlocks] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/api/blocks')
+      .then((list) => !cancelled && setBlocks(list))
+      .catch((err) => !cancelled && setError(err.message));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /**
+   * Unblocks someone.
+   *
+   * @param {number} id - The block.
+   * @returns {Promise<void>} Resolves once done or failed.
+   */
+  const unblock = async (id) => {
+    setError('');
+    try {
+      await api.post(`/api/blocks/${id}/remove`);
+      setBlocks((list) => list.filter((b) => b.id !== id));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <section className="card stack" aria-labelledby="blocked-heading">
+      <h2 className="card__title" id="blocked-heading">Blocked people</h2>
+      {error && <Alert tone="error">{error}</Alert>}
+      {blocks?.length === 0 && <p className="muted">You haven't blocked anyone.</p>}
+      {blocks?.length > 0 && (
+        <ul className="blocked">
+          {blocks.map((b) => (
+            <li key={b.id}>
+              <span>{b.label}</span>
+              <button type="button" className="btn btn--quiet btn--sm" aria-label={`Unblock ${b.label}`}
+                      onClick={() => unblock(b.id)}>
+                Unblock
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Your account: who you are, links to History (and becoming a companion), logging out, the profile and
+ * password forms, and the people you've blocked. Guests get a short explanation instead of the forms.
+ * Only reachable through RequireAuth.
  *
  * @returns {import('react').ReactElement} The account page.
  */
@@ -168,8 +227,10 @@ function AccountSettings() {
             {(user.name || user.username).charAt(0).toUpperCase()}
           </span>
           <div>
-            <h1 className="title-md">{user.name || user.username}</h1>
-            <p className="muted">@{user.username} · {user.role === 'listener' ? 'Companion' : 'Member'}</p>
+            <h1 className="title-md">{user.guest ? 'Guest' : user.name || user.username}</h1>
+            <p className="muted">
+              {user.guest ? 'No account' : `@${user.username} · ${user.role === 'listener' ? 'Companion' : 'Member'}`}
+            </p>
           </div>
         </div>
 
@@ -177,7 +238,7 @@ function AccountSettings() {
           <Link to="/history" className="list-link">
             <History size={18} aria-hidden="true" /> History <ChevronRight className="list-link__chevron" size={18} aria-hidden="true" />
           </Link>
-          {user.role !== 'listener' && (
+          {user.role !== 'listener' && !user.guest && (
             <Link to="/listener-signup" className="list-link">
               <Headphones size={18} aria-hidden="true" /> Become a companion <ChevronRight className="list-link__chevron" size={18} aria-hidden="true" />
             </Link>
@@ -189,8 +250,25 @@ function AccountSettings() {
       </div>
 
       <div className="split__main stack">
-        <ProfileForm />
-        <PasswordForm />
+        {user.guest ? (
+          <section className="card stack" aria-labelledby="guest-heading">
+            <h2 className="card__title" id="guest-heading">You're using Unmute as a guest</h2>
+            <p>
+              Your sessions are kept while you stay logged in here. If you log out, you can't come back to this guest
+              account or its history.
+            </p>
+            <p>
+              To keep your history and talk to the same companions again later, <Link to="/signup">create an
+              account</Link> before you log out.
+            </p>
+          </section>
+        ) : (
+          <>
+            <ProfileForm />
+            <PasswordForm />
+          </>
+        )}
+        <BlockedPeople />
       </div>
     </div>
   );

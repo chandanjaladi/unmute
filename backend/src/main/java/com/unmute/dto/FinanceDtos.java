@@ -92,9 +92,12 @@ public final class FinanceDtos {
      * @param bank             the payout account, or null if none yet
      * @param earnings         finished sessions and their earnings, newest first
      * @param payouts          transfers made, newest first
+     * @param averageRating    the average of the ratings people gave after talking with them, or null if none yet
+     * @param ratingCount      how many ratings that average is from
      */
     public record Finances(long balanceCents, long totalEarnedCents, long paidOutCents, int companionPercent,
-                           BankAccountView bank, List<EarningView> earnings, List<PayoutView> payouts) {
+                           BankAccountView bank, List<EarningView> earnings, List<PayoutView> payouts,
+                           Double averageRating, long ratingCount) {
     }
 
     /**

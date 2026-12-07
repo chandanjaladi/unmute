@@ -61,7 +61,8 @@ public interface TalkSessionRepository extends JpaRepository<TalkSession, Long> 
 
     /**
      * Requests a companion may take: ones asked for them by name (and not declined), and open
-     * ones in a language they speak. Only requests whose talker is still watching are included.
+     * ones in a language they speak. Only requests whose talker is still watching are included, and
+     * never from someone either of them has blocked.
      *
      * @param me         the companion
      * @param languages  the languages they listen in; must not be empty
@@ -74,6 +75,8 @@ public interface TalkSessionRepository extends JpaRepository<TalkSession, Long> 
               and s.ownerSeenAt >= :freshSince
               and ((s.requestedListener = :me and (s.requestDeclined is null or s.requestDeclined = false))
                    or (s.requestedListener is null and s.language in :languages))
+              and not exists (select b from Block b
+                              where (b.blocker = s.owner and b.blocked = :me) or (b.blocker = :me and b.blocked = s.owner))
             order by s.requestedAt""")
     List<TalkSession> findRequestsFor(@Param("me") User me,
                                       @Param("languages") Collection<String> languages,
@@ -91,6 +94,8 @@ public interface TalkSessionRepository extends JpaRepository<TalkSession, Long> 
             where s.status = com.unmute.model.SessionStatus.WAITING
               and s.ownerSeenAt >= :freshSince
               and s.requestedListener = :me and (s.requestDeclined is null or s.requestDeclined = false)
+              and not exists (select b from Block b
+                              where (b.blocker = s.owner and b.blocked = :me) or (b.blocker = :me and b.blocked = s.owner))
             order by s.requestedAt""")
     List<TalkSession> findDirectRequestsFor(@Param("me") User me, @Param("freshSince") Instant freshSince);
 

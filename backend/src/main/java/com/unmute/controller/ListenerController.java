@@ -4,6 +4,8 @@ import com.unmute.dto.SessionDtos.AvailabilityRequest;
 import com.unmute.dto.SessionDtos.AvailabilityView;
 import com.unmute.dto.SessionDtos.ListenerDashboard;
 import com.unmute.dto.SessionDtos.SessionView;
+import com.unmute.dto.SafetyDtos.PledgeRequest;
+import com.unmute.service.SafetyService;
 import com.unmute.service.SessionService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -17,14 +19,31 @@ public class ListenerController {
 
     /** The session rules. */
     private final SessionService service;
+    /** The safety rules, for the pledge. */
+    private final SafetyService safety;
 
     /**
      * Creates the controller.
      *
      * @param service the session rules
+     * @param safety  the safety rules, for the pledge
      */
-    public ListenerController(SessionService service) {
+    public ListenerController(SessionService service, SafetyService safety) {
         this.service = service;
+        this.safety = safety;
+    }
+
+    /**
+     * {@code POST /api/listener/pledge}: takes the companion pledge. An admin reviews them next.
+     *
+     * @param body agreement to the pledge
+     * @param auth the logged-in caller
+     * @return 204 No Content
+     */
+    @PostMapping("/pledge")
+    public ResponseEntity<Void> pledge(@Valid @RequestBody PledgeRequest body, Authentication auth) {
+        safety.pledge(auth.getName());
+        return ResponseEntity.noContent().build();
     }
 
     /**

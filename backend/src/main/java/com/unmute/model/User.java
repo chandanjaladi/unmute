@@ -67,6 +67,58 @@ public class User {
     @Builder.Default
     private Set<String> languages = new HashSet<>();
 
+    // ---- Added for guests, terms, safety and alerts. Nullable so older rows stay valid. ----
+
+    /** A guest account, made by "Continue as a guest": no email, no password anyone knows. */
+    private Boolean guest;
+
+    /** When the person agreed to the Terms and the Privacy policy. */
+    private Instant termsAcceptedAt;
+
+    /** Suspended by an admin after a report: can't log in or use the app. */
+    private Boolean suspended;
+
+    /**
+     * Companions only: where their application is. Null on companions from before approval existed,
+     * who count as approved.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 12)
+    private CompanionStatus companionStatus;
+
+    /** Companions only: when they took the companion pledge. */
+    private Instant pledgedAt;
+
+    /** Companions only: email them when someone asks for them while they're away. */
+    private Boolean emailAlerts;
+
+    /**
+     * Whether this is a guest account.
+     *
+     * @return true for guests
+     */
+    public boolean isGuest() {
+        return Boolean.TRUE.equals(guest);
+    }
+
+    /**
+     * Whether an admin has suspended this account.
+     *
+     * @return true if suspended
+     */
+    public boolean isSuspended() {
+        return Boolean.TRUE.equals(suspended);
+    }
+
+    /**
+     * Whether this companion may take sessions: approved, or from before approval existed.
+     *
+     * @return true for approved companions; false for everyone else
+     */
+    public boolean isApprovedCompanion() {
+        return isListener() && (companionStatus == null || companionStatus == CompanionStatus.APPROVED);
+    }
+
     /**
      * Whether this is a companion account.
      *

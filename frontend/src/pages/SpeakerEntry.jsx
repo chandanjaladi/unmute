@@ -17,24 +17,50 @@ import { NAME_PATTERN } from '../session/options';
 const tidy = (name) => name.trim().replace(/\s+/g, ' ');
 
 /**
- * Shown on Join to people who aren't logged in: connecting them with a companion needs an account,
- * so there's somewhere to send them back to.
+ * Shown on Join to people who aren't logged in: log in (to keep a history), continue as a guest
+ * (agreeing to the terms), or create an account.
  *
- * @returns {import('react').ReactElement} Log in and sign-up buttons that return here afterwards.
+ * @returns {import('react').ReactElement} The choices.
  */
 function LoginGate() {
+  const { continueAsGuest } = useAuth();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  /**
+   * Continues as a guest; this page then shows the name form.
+   *
+   * @returns {Promise<void>} Resolves once done or failed.
+   */
+  const asGuest = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      await continueAsGuest();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="card stack center">
+      {error && <Alert tone="error">{error}</Alert>}
       <p>
-        Log in so we can connect you with a companion and keep the session in your history. Your companion
-        still only sees the name you choose here.
+        Log in to keep this session in your history, or continue as a guest. Either way, your companion only sees
+        the name you choose here.
       </p>
       <div className="btn-row">
         <Link to="/login" state={{ from: '/speaker-entry' }} className="btn btn--primary btn--lg">Log in</Link>
-        <Link to="/signup" state={{ from: '/speaker-entry' }} className="btn btn--secondary btn--lg">
-          Create an account
-        </Link>
+        <button type="button" className="btn btn--secondary btn--lg" disabled={busy} onClick={asGuest}>
+          {busy ? 'One moment…' : 'Continue as a guest'}
+        </button>
       </div>
+      <p className="muted">
+        By continuing as a guest, you confirm you're 18 or older and agree to the{' '}
+        <Link to="/terms" target="_blank">Terms</Link> and the <Link to="/privacy" target="_blank">Privacy policy</Link>.
+        No account? <Link to="/signup" state={{ from: '/speaker-entry' }}>Create one</Link>.
+      </p>
     </div>
   );
 }

@@ -1,7 +1,13 @@
 package com.unmute.controller;
 
 import com.jayway.jsonpath.JsonPath;
+import com.unmute.model.CompanionStatus;
+import com.unmute.model.User;
 import com.unmute.repository.BankAccountRepository;
+import com.unmute.repository.BlockRepository;
+import com.unmute.repository.FeedbackRepository;
+import com.unmute.repository.ReportRepository;
+import com.unmute.safety.RateLimiter;
 import com.unmute.repository.NotificationRepository;
 import com.unmute.repository.PayoutRepository;
 import com.unmute.repository.TalkSessionRepository;
@@ -66,6 +72,22 @@ class SessionControllerTests {
     /** Where transfers are stored. */
     @Autowired
     PayoutRepository payouts;
+
+    /** Where reports are stored. */
+    @Autowired
+    ReportRepository reports;
+
+    /** Where blocks are stored. */
+    @Autowired
+    BlockRepository blocks;
+
+    /** Where feedback is stored. */
+    @Autowired
+    FeedbackRepository feedback;
+
+    /** Limits attempts; cleared before each test. */
+    @Autowired
+    RateLimiter rateLimiter;
 
     /** Where payout accounts are stored. */
     @Autowired
@@ -157,8 +179,15 @@ class SessionControllerTests {
         clearAll();
     }
 
-    /** Deletes notifications, transfers, bank accounts and sessions, in an order the foreign keys allow. */
+    /**
+     * Deletes feedback, reports, blocks, notifications, transfers, bank accounts and sessions, in an order
+     * the foreign keys allow, and clears the rate limiter.
+     */
     private void clearAll() {
+        rateLimiter.clear();
+        feedback.deleteAll();
+        reports.deleteAll();
+        blocks.deleteAll();
         notifications.deleteAll();
         payouts.deleteAll();
         banks.deleteAll();
@@ -186,7 +215,7 @@ class SessionControllerTests {
     }
 
     /**
-     * Signs up an account and logs it in.
+     * Signs up an account and logs it in. Companions are approved straight away.
      *
      * @param signup   the sign-up endpoint, for talking or for companions
      * @param login    the matching login endpoint
@@ -198,9 +227,15 @@ class SessionControllerTests {
     private MockHttpSession account(String signup, String login, String username, String name) throws Exception {
         mvc.perform(post(signup).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"%s","email":"%s@example.test","username":"%s","password":"correct-horse"}
+                                {"name":"%s","email":"%s@example.test","username":"%s","password":"correct-horse","acceptTerms":true}
                                 """.formatted(name, username, username)))
                 .andExpect(status().isCreated());
+        // New companions wait for an admin; these tests are about sessions, so approve them here.
+        users.findByUsername(username).filter(User::isListener).ifPresent(u -> {
+            u.setPledgedAt(T0);
+            u.setCompanionStatus(CompanionStatus.APPROVED);
+            users.save(u);
+        });
         return (MockHttpSession) mvc.perform(post(login).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"correct-horse\"}"))
                 .andExpect(status().isOk())
