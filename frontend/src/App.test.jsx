@@ -224,7 +224,7 @@ test('history lists past sessions and offers to talk to the same companion again
   });
   renderAt('/history');
   expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
-  expect(screen.getByText(/with Lena/)).toBeInTheDocument();
+  expect(await screen.findByText(/with Lena/)).toBeInTheDocument();
   expect(screen.getByText('12 of 30 min')).toBeInTheDocument();
   expect(screen.getByText('$6.44')).toBeInTheDocument();
 
@@ -242,7 +242,12 @@ test('history has a friendly empty state', async () => {
 
 describe('companions', () => {
   function listenerApi(dashboard, extra = {}) {
-    mockApi({ '/api/auth/me': () => jsonResponse(200, lena), '/api/listener/dashboard': () => jsonResponse(200, dashboard), ...extra });
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, lena),
+      '/api/listener/dashboard': () => jsonResponse(200, dashboard),
+      '/api/notifications': () => jsonResponse(200, []),
+      ...extra,
+    });
   }
 
   test('home takes companions to the Listen page', async () => {
@@ -262,12 +267,12 @@ describe('companions', () => {
     });
     renderAt('/listen');
     expect(await screen.findByRole('heading', { name: "You're away" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Telugu' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'English' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Hindi' }));
     expect(sent).toBeUndefined(); // nothing is sent while away
 
     await userEvent.click(screen.getByRole('switch', { name: /Away/ }));
-    expect(sent).toEqual({ available: true, languages: ['Telugu', 'Hindi'] });
+    expect(sent).toEqual({ available: true, languages: ['English', 'Hindi'] });
   });
 
   test('a companion accepts a request and answers a request for more time', async () => {
@@ -275,13 +280,13 @@ describe('companions', () => {
     let live = {
       id: 9, status: 'active', role: 'companion', language: 'Telugu', minutes: 30, bookedMinutes: 30,
       displayName: 'Asha', requestedAt: now, connectedAt: now, endedAt: null, freeSeconds: 270,
-      pendingExtension: 10, lastExtension: null, serverNow: now,
+      pendingExtension: 10, lastExtension: null, serverNow: now, earningsCents: 475, pendingEarningsCents: 158,
     };
     let decision;
     listenerApi(
       {
         available: true, languages: ['Telugu'], activeSessionId: null,
-        requests: [{ id: 9, language: 'Telugu', minutes: 30, displayName: 'Asha', requestedAt: now, direct: true }],
+        requests: [{ id: 9, language: 'Telugu', minutes: 30, displayName: 'Asha', requestedAt: now, direct: true, earningsCents: 475 }],
       },
       {
         '/api/listener/requests/9/accept': () => jsonResponse(200, live),
@@ -296,11 +301,13 @@ describe('companions', () => {
     renderAt('/listen');
     expect(await screen.findByRole('heading', { name: '1 person is waiting' })).toBeInTheDocument();
     expect(screen.getByText('Asked for you again')).toBeInTheDocument();
+    expect(screen.getByText('You earn $4.75')).toBeInTheDocument(); // before accepting
 
     await userEvent.click(screen.getByRole('button', { name: 'Accept Asha' }));
     expect(await screen.findByRole('heading', { name: "You're listening" })).toBeInTheDocument();
     const ask = screen.getByRole('alertdialog', { name: 'Request for more time' });
     expect(ask).toHaveTextContent('Asha would like 10 more minutes.');
+    expect(ask).toHaveTextContent('Saying yes adds $1.58 to what you earn.');
 
     await userEvent.click(within(ask).getByRole('button', { name: 'Add 10 min' }));
     expect(decision).toEqual({ accept: true });
@@ -340,11 +347,60 @@ test('unknown addresses show a not-found page', async () => {
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
 });
 
-test('help leads with urgent-help numbers', async () => {
-  renderAt('/help');
-  const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
-  expect(within(crisis).getByRole('link', { name: '14416' })).toHaveAttribute('href', 'tel:14416');
-  expect(within(crisis).getByRole('link', { name: '112' })).toHaveAttribute('href', 'tel:112');
+describe('crisis numbers follow where you are', () => {
+  const setLanguages = (tags) => vi.spyOn(navigator, 'languages', 'get').mockReturnValue(tags);
+  afterEach(() => vi.restoreAllMocks());
+
+  test('from the browser language region', async () => {
+    setLanguages(['en-US']);
+    renderAt('/help');
+    const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
+    expect(crisis).toHaveTextContent('in danger in the United States');
+    expect(within(crisis).getByRole('link', { name: '911' })).toHaveAttribute('href', 'tel:911');
+    expect(within(crisis).getByRole('link', { name: '988' })).toHaveAttribute('href', 'tel:988');
+    expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: '911' })).toBeInTheDocument();
+  });
+
+  test('from the time zone, which wins over the language', async () => {
+    setLanguages(['en-US']);
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function resolved() {
+      return { ...real.call(this), timeZone: 'Asia/Kolkata' };
+    });
+    renderAt('/help');
+    const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
+    expect(within(crisis).getByRole('link', { name: '112' })).toHaveAttribute('href', 'tel:112');
+    expect(within(crisis).getByRole('link', { name: '14416' })).toHaveAttribute('href', 'tel:14416');
+  });
+
+  test('when there is no telling, it stays generic, and you can pick your country', async () => {
+    setLanguages(['en']);
+    renderAt('/help');
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent('In crisis? Call your local emergency number.');
+    const crisis = await screen.findByRole('region', { name: 'If you need help right now' });
+    expect(crisis).toHaveTextContent('call your local emergency number now');
+
+    await userEvent.click(within(crisis).getByRole('button', { name: /Find your helpline/ }));
+    const panel = screen.getByRole('dialog', { name: 'Helplines by country' });
+    await userEvent.type(within(panel).getByRole('searchbox', { name: 'Search countries' }), 'zealand');
+    await userEvent.click(within(panel).getByRole('button', { name: /This is my country: New Zealand/ }));
+
+    // Both the footer and the Help card switch, and it's remembered.
+    expect(within(footer).getByRole('link', { name: '111' })).toHaveAttribute('href', 'tel:111');
+    expect(crisis).toHaveTextContent('in danger in New Zealand');
+    expect(localStorage.getItem('unmute_country')).toBe('NZ');
+  });
+});
+
+test('quick language picks follow the browser and the country', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es-MX', 'en']);
+  renderAt('/');
+  const quick = await screen.findByRole('radiogroup', { name: 'Language' });
+  const names = within(quick).getAllByRole('radio').map((r) => r.getAttribute('aria-label'));
+  expect(names.slice(0, 2)).toEqual(['Spanish', 'English']);
+  expect(within(quick).getByRole('radio', { name: 'Spanish' })).toHaveAttribute('aria-checked', 'true');
+  vi.restoreAllMocks();
 });
 
 test('helplines for other countries can be searched', async () => {
@@ -444,4 +500,119 @@ test('the account page changes the password', async () => {
   await fill('correct-horse', 'battery-staple', 'battery-staple');
   expect(await within(form).findByText('Password updated.')).toBeInTheDocument();
   expect(within(form).getByLabelText('Current password')).toHaveValue('');
+});
+
+describe('companion earnings and alerts', () => {
+  const finances = (overrides = {}) => ({
+    balanceCents: 475, totalEarnedCents: 475, paidOutCents: 0, companionPercent: 80, bank: null,
+    earnings: [{ sessionId: 1, displayName: 'Asha', language: 'Telugu', minutesListened: 30,
+      endedAt: new Date().toISOString(), earningsCents: 475, coveredByUnmute: false }],
+    payouts: [], ...overrides,
+  });
+
+  test('a companion adds a bank account and transfers their balance', async () => {
+    let state = finances();
+    let bankBody;
+    let payoutBody;
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, lena),
+      '/api/notifications': () => jsonResponse(200, []),
+      '/api/listener/finances': () => jsonResponse(200, state),
+      '/api/listener/bank-account': (options) => {
+        bankBody = JSON.parse(options.body);
+        state = { ...state, bank: { holderName: 'Lena Das', bankName: 'Test Bank', last4: '3456' } };
+        return jsonResponse(200, state.bank);
+      },
+      '/api/listener/payouts': (options) => {
+        payoutBody = JSON.parse(options.body);
+        state = { ...state, balanceCents: 0, paidOutCents: 475 };
+        return jsonResponse(201, { id: 1, amountCents: 475, bankName: 'Test Bank', last4: '3456', createdAt: new Date().toISOString() });
+      },
+    });
+    renderAt('/earnings');
+    expect(await screen.findByRole('heading', { name: 'Earnings' })).toBeInTheDocument();
+    const balance = screen.getByRole('region', { name: 'Balance' });
+    expect(balance).toHaveTextContent('$4.75');
+    expect(balance).toHaveTextContent('Add a bank account to transfer');
+    expect(screen.getByText('Listened to Asha')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Account holder'), 'Lena Das');
+    await userEvent.type(screen.getByLabelText('Bank'), 'Test Bank');
+    await userEvent.type(screen.getByLabelText('Account number or IBAN'), '000011113456');
+    await userEvent.click(screen.getByRole('button', { name: 'Save bank account' }));
+    expect(bankBody).toEqual({ holderName: 'Lena Das', bankName: 'Test Bank', accountNumber: '000011113456' });
+
+    expect(await screen.findByText('Test Bank ••••3456')).toBeInTheDocument();
+    expect(screen.getByLabelText('Amount')).toHaveValue('4.75');
+    await userEvent.click(screen.getByRole('button', { name: 'Transfer to Test Bank ••••3456' }));
+    expect(payoutBody).toEqual({ amountCents: 475 });
+    expect(await screen.findByText('$4.75 is on its way to Test Bank ••••3456.')).toBeInTheDocument();
+  });
+
+  test('the bell shows who asked for you while you were away', async () => {
+    let readCalled = false;
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, lena),
+      '/api/listener/dashboard': () => jsonResponse(200, { available: false, languages: [], activeSessionId: null, requests: [] }),
+      '/api/notifications': () => jsonResponse(200, [{
+        id: 4, kind: 'asked_for_you', sessionId: 9, talkerName: 'Asha', language: 'Telugu', minutes: 30,
+        earningsCents: 475, createdAt: new Date().toISOString(), read: false, stillWaiting: true,
+      }]),
+      '/api/notifications/read': () => {
+        readCalled = true;
+        return Promise.resolve({ status: 204, ok: true });
+      },
+    });
+    renderAt('/listen');
+    const bell = await screen.findByRole('button', { name: 'Notifications, 1 new' });
+    await userEvent.click(bell);
+    const panel = screen.getByRole('dialog', { name: 'Notifications' });
+    expect(panel).toHaveTextContent('Asha asked for you');
+    expect(panel).toHaveTextContent("you'd earn $4.75");
+    expect(readCalled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /They're waiting/ })).toBeInTheDocument();
+  });
+
+  test('requests made for you show up even while you are away', async () => {
+    const now = new Date().toISOString();
+    mockApi({
+      '/api/auth/me': () => jsonResponse(200, lena),
+      '/api/notifications': () => jsonResponse(200, []),
+      '/api/listener/dashboard': () => jsonResponse(200, {
+        available: false, languages: ['Telugu'], activeSessionId: null,
+        requests: [{ id: 9, language: 'Telugu', minutes: 30, displayName: 'Asha', requestedAt: now, direct: true, earningsCents: 475 }],
+      }),
+    });
+    renderAt('/listen');
+    expect(await screen.findByRole('heading', { name: 'Someone is asking for you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Accept Asha' })).toBeInTheDocument();
+  });
+
+  test('a talker waiting for an away companion is told they were notified', async () => {
+    const server = fakeSession({ requestedCompanion: { id: 3, name: 'Lena', online: false } });
+    mockApi(server.routes);
+    await bookAndReachJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+    expect(await screen.findByText(/Lena is away right now. We’ve sent them a notification/)).toBeInTheDocument();
+  });
+});
+
+test('when the companion ends early, the talker only pays for the minutes talked', async () => {
+  const server = fakeSession();
+  joinsLena(server.state);
+  mockApi(server.routes);
+  await bookAndReachJoin();
+  await userEvent.click(screen.getByRole('button', { name: 'Join session' }));
+  await screen.findByRole('heading', { name: "You're in session" });
+
+  // Lena ends it at 12 minutes: 12 minutes at 99c per 5, plus the 50c fee.
+  const connected = Date.parse(server.state.connectedAt);
+  Object.assign(server.state, {
+    status: 'ended', endedBy: 'companion', refunded: false, amountCents: 287,
+    connectedAt: new Date(connected - 12 * 60_000).toISOString(), endedAt: new Date(connected).toISOString(),
+  });
+  expect(await screen.findByText(/Lena ended early, so you only pay for the minutes you talked/)).toBeInTheDocument();
+  expect(screen.getByText('$2.87')).toBeInTheDocument();
+  expect(screen.getByText('Lena ended the session.')).toBeInTheDocument();
 });

@@ -7,7 +7,7 @@ import Alert from '../components/Alert';
 import LanguagePicker from '../components/LanguagePicker';
 import { usePolling } from '../hooks/usePolling';
 import { useNow } from '../hooks/useNow';
-import { formatClock } from '../session/options';
+import { formatCents, formatClock } from '../session/options';
 
 function RequestCard({ request, now, busy, onAccept, onDecline }) {
   const waited = Math.max(0, Math.floor((now - Date.parse(request.requestedAt)) / 1000));
@@ -16,7 +16,10 @@ function RequestCard({ request, now, busy, onAccept, onDecline }) {
     <li className={`request${request.direct ? ' request--direct' : ''}`}>
       <span className="avatar" aria-hidden="true">{who.charAt(0)}</span>
       <div className="request__body">
-        <strong>{who}</strong>
+        <strong>
+          {who}
+          <span className="request__pay">You earn {formatCents(request.earningsCents)}</span>
+        </strong>
         <span>{request.language} · {request.minutes} min · waiting {formatClock(waited)}</span>
         {request.direct && (
           <span className="request__badge"><Heart size={13} aria-hidden="true" /> Asked for you again</span>
@@ -134,7 +137,7 @@ function Dashboard() {
               Return to the session
             </Link>
           </div>
-        ) : !data.available ? (
+        ) : !data.available && count === 0 ? (
           <div className="card empty">
             <span className="empty__icon"><Headphones size={30} aria-hidden="true" /></span>
             <h2 className="title-md">You're away</h2>
@@ -149,8 +152,15 @@ function Dashboard() {
         ) : (
           <section aria-labelledby="requests-heading">
             <h2 className="section-title" id="requests-heading">
-              {count === 1 ? '1 person is waiting' : `${count} people are waiting`}
+              {!data.available
+                ? count === 1 ? 'Someone is asking for you' : `${count} people are asking for you`
+                : count === 1 ? '1 person is waiting' : `${count} people are waiting`}
             </h2>
+            {!data.available && (
+              <p className="muted section-note">
+                You're away, but these people asked for you by name. You can still accept.
+              </p>
+            )}
             <ul className="requests">
               {data.requests.map((r) => (
                 <RequestCard key={r.id} request={r} now={now} busy={busy}

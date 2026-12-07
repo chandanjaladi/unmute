@@ -6,7 +6,7 @@ import Alert from '../components/Alert';
 import Ring, { secondsLeft, secondsTalked } from '../components/Ring';
 import { clockOffset, usePolling } from '../hooks/usePolling';
 import { useNow } from '../hooks/useNow';
-import { formatSpan } from '../session/options';
+import { formatCents, formatSpan } from '../session/options';
 import { CLOSED, loadSession } from '../session/live';
 
 // The companion's view of a session: the same timer, answering requests for more time,
@@ -65,8 +65,26 @@ function ListenSession() {
               <span>Listened for</span>
               <strong>{talked < 60 ? 'Under a minute' : formatSpan(talked - (talked % 60))}</strong>
             </div>
+            {view.status === 'ended' && (
+              <div className="summary__row summary__row--total">
+                <span>You earned</span><strong>{formatCents(view.earningsCents ?? 0)}</strong>
+              </div>
+            )}
           </div>
-          <Link to="/listen" className="btn btn--primary btn--lg">Back to Listen</Link>
+          {view.status === 'ended' && view.endedBy === 'companion' && !view.refunded && (
+            <Alert>
+              You ended early, so you're paid for the minutes you listened, and {who} only pays for those.
+            </Alert>
+          )}
+          {view.status === 'ended' && view.refunded && (
+            <Alert>
+              {who} ended early, so the session was free for them. Unmute pays you for the minutes you listened.
+            </Alert>
+          )}
+          <div className="btn-row">
+            <Link to="/listen" className="btn btn--primary btn--lg">Back to Listen</Link>
+            <Link to="/earnings" className="btn btn--secondary btn--lg">See earnings</Link>
+          </div>
         </div>
       </div>
     );
@@ -76,7 +94,7 @@ function ListenSession() {
     <div className="center">
       <header className="page-head">
         <h1>You're listening</h1>
-        <p>With {who} · {view.language}</p>
+        <p>With {who} · {view.language} · you earn {formatCents(view.earningsCents ?? 0)}</p>
       </header>
 
       <Ring secondsLeft={secondsLeft(view, now)} total={view.minutes * 60} label="remaining" />
@@ -88,6 +106,7 @@ function ListenSession() {
           <p>
             <strong>{who}</strong> would like <strong>{view.pendingExtension} more minutes</strong>.
           </p>
+          <p className="ask__pay">Saying yes adds {formatCents(view.pendingEarningsCents ?? 0)} to what you earn.</p>
           <div className="btn-row">
             <button type="button" className="btn btn--secondary" disabled={busy}
                     onClick={() => act('extension', { accept: false })}>

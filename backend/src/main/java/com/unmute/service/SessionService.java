@@ -2,9 +2,11 @@ package com.unmute.service;
 
 import com.unmute.controller.ApiException;
 import com.unmute.dto.SessionDtos.*;
+import com.unmute.model.Notification;
 import com.unmute.model.SessionStatus;
 import com.unmute.model.TalkSession;
 import com.unmute.model.User;
+import com.unmute.repository.NotificationRepository;
 import com.unmute.repository.TalkSessionRepository;
 import com.unmute.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -35,11 +37,14 @@ public class SessionService {
 
     private final TalkSessionRepository sessions;
     private final UserRepository users;
+    private final NotificationRepository notifications;
     private final Clock clock;
 
-    public SessionService(TalkSessionRepository sessions, UserRepository users, Clock clock) {
+    public SessionService(TalkSessionRepository sessions, UserRepository users,
+                          NotificationRepository notifications, Clock clock) {
         this.sessions = sessions;
         this.users = users;
+        this.notifications = notifications;
         this.clock = clock;
     }
 
@@ -84,6 +89,15 @@ public class SessionService {
                 .ownerSeenAt(now)
                 .amountCents(Pricing.sessionCents(body.minutes()))
                 .build());
+        // Asked for by name while away: leave them a notification for when they're back.
+        if (requested != null && !online(requested)) {
+            notifications.save(Notification.builder()
+                    .recipient(requested)
+                    .kind(Notification.ASKED_FOR_YOU)
+                    .session(session)
+                    .createdAt(now)
+                    .build());
+        }
         return view(session, owner);
     }
 
@@ -196,12 +210,20 @@ public class SessionService {
 
         Long activeId = activeSessionOf(me);
         boolean available = Boolean.TRUE.equals(me.getAvailable());
-        List<RequestView> requests = !available || activeId != null || me.getLanguages().isEmpty()
-                ? List.of()
-                : sessions.findRequestsFor(me, me.getLanguages(), freshSince).stream()
-                        .map(s -> new RequestView(s.getId(), s.getLanguage(), s.getMinutes(), s.getDisplayName(),
-                                s.getRequestedAt(), s.getRequestedListener() != null))
-                        .toList();
+        // Open requests only reach companions who are available; ones made for you by name
+        // reach you even while you're away.
+        List<TalkSession> waiting;
+        if (activeId != null) {
+            waiting = List.of();
+        } else if (available && !me.getLanguages().isEmpty()) {
+            waiting = sessions.findRequestsFor(me, me.getLanguages(), freshSince);
+        } else {
+            waiting = sessions.findDirectRequestsFor(me, freshSince);
+        }
+        List<RequestView> requests = waiting.stream()
+                .map(s -> new RequestView(s.getId(), s.getLanguage(), s.getMinutes(), s.getDisplayName(),
+                        s.getRequestedAt(), s.getRequestedListener() != null, Pricing.companionCents(s.getMinutes())))
+                .toList();
         return new ListenerDashboard(available, new TreeSet<>(me.getLanguages()), activeId, requests);
     }
 
@@ -256,13 +278,14 @@ public class SessionService {
     // ---------------------------------------------------------------- helpers
 
     private boolean canTake(TalkSession s, User me) {
-        if (s.getStatus() != SessionStatus.WAITING || !Boolean.TRUE.equals(me.getAvailable())) {
+        if (s.getStatus() != SessionStatus.WAITING) {
             return false;
         }
         if (s.getRequestedListener() != null) {
+            // Asked for by name: yours to answer, even if you were away.
             return sameUser(s.getRequestedListener(), me) && !s.isRequestDeclined();
         }
-        return me.getLanguages().contains(s.getLanguage());
+        return Boolean.TRUE.equals(me.getAvailable()) && me.getLanguages().contains(s.getLanguage());
     }
 
     private Long activeSessionOf(User listener) {
@@ -288,7 +311,20 @@ public class SessionService {
         session.setEndedBy(endedBy);
         session.setPendingExtension(null);
         Duration talked = Duration.between(session.getConnectedAt(), endedAt);
-        session.setRefunded(Pricing.isFree(talked, session.getBookedMinutes()));
+        boolean free = Pricing.isFree(talked, session.getBookedMinutes());
+        // The companion cutting it short shouldn't cost the talker time they didn't get.
+        boolean companionEndedEarly = "companion".equals(endedBy) && endedAt.isBefore(session.scheduledEnd());
+        session.setRefunded(free);
+        if (!free && companionEndedEarly) {
+            session.setAmountCents(Math.min(session.getAmountCents(), Pricing.talkedCents(talked)));
+        }
+        // The companion is paid for their time: their share of the booked time, or just the minutes
+        // they listened when it ended up free for the talker (Unmute covers that) or they ended it early.
+        if (session.getListener() != null) {
+            session.setCompanionEarningsCents(free || companionEndedEarly
+                    ? Pricing.companionCentsForListened(talked)
+                    : Pricing.companionCents(session.getMinutes()));
+        }
     }
 
     private User listener(String username) {
@@ -323,7 +359,7 @@ public class SessionService {
         return a != null && b != null && Objects.equals(a.getId(), b.getId());
     }
 
-    private boolean online(User companion) {
+    boolean online(User companion) {
         return Boolean.TRUE.equals(companion.getAvailable())
                 && companion.getLastSeenAt() != null
                 && companion.getLastSeenAt().isAfter(now().minus(PRESENCE_TIMEOUT));
@@ -335,6 +371,16 @@ public class SessionService {
 
     private SessionView view(TalkSession s, User viewer) {
         boolean talker = isOwner(s, viewer);
+        Integer earnings = null;
+        Integer pendingEarnings = null;
+        if (!talker) {
+            earnings = s.getCompanionEarningsCents() != null
+                    ? s.getCompanionEarningsCents()
+                    : Pricing.companionCents(s.getMinutes());
+            if (s.getPendingExtension() != null) {
+                pendingEarnings = Pricing.companionCents(s.getPendingExtension());
+            }
+        }
         ExtensionView last = s.getLastExtensionMinutes() == null ? null
                 : new ExtensionView(s.getLastExtensionMinutes(), Boolean.TRUE.equals(s.getLastExtensionAccepted()));
         return new SessionView(
@@ -357,6 +403,8 @@ public class SessionService {
                 talker && s.isRequestDeclined(),
                 s.getPendingExtension(),
                 last,
+                earnings,
+                pendingEarnings,
                 now());
     }
 }

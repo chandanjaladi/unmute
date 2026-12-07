@@ -23,7 +23,7 @@ function Waiting({ view, now, act, busy }) {
   if (wanted) {
     if (view.requestDeclined) note = `${wanted.name} can’t take this one right now.`;
     else if (wanted.online) note = `${wanted.name} is online. We’ve asked them.`;
-    else note = `${wanted.name} is away right now. They’ll see it if they come online.`;
+    else note = `${wanted.name} is away right now. We’ve sent them a notification, and they can join as soon as they see it.`;
   }
 
   return (
@@ -101,7 +101,7 @@ function Live({ view, now, act, busy }) {
           </button>
         </div>
       ) : answer ? (
-        <div className="session-note">
+        <div className="answer">
           <Alert tone={answer.accepted ? 'success' : 'info'}>
             {answer.accepted
               ? `${name} said yes. ${answer.minutes} minutes added.`
@@ -211,6 +211,11 @@ function Summary({ view, done, talkAgain }) {
             <span>Charged</span><strong>{formatCents(view.refunded ? 0 : view.amountCents)}</strong>
           </div>
         </div>
+        {view.endedBy === 'companion' && !view.refunded && (
+          <Alert tone="success">
+            {name} ended early, so you only pay for the minutes you talked, not the full {view.minutes}.
+          </Alert>
+        )}
         {view.refunded && (
           <Alert tone="success">
             You talked for less than {FREE_PERCENT}% of the {view.bookedMinutes} minutes you booked, so this one is

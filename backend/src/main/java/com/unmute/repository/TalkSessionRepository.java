@@ -44,6 +44,27 @@ public interface TalkSessionRepository extends JpaRepository<TalkSession, Long> 
                                       @Param("languages") Collection<String> languages,
                                       @Param("freshSince") Instant freshSince);
 
+    /** Requests made for this companion by name, which they see even while away. */
+    @Query("""
+            select s from TalkSession s
+            where s.status = com.unmute.model.SessionStatus.WAITING
+              and s.ownerSeenAt >= :freshSince
+              and s.requestedListener = :me and (s.requestDeclined is null or s.requestDeclined = false)
+            order by s.requestedAt""")
+    List<TalkSession> findDirectRequestsFor(@Param("me") User me, @Param("freshSince") Instant freshSince);
+
+    /** Finished sessions a companion listened to, newest first: what they earned from. */
+    @Query("""
+            select s from TalkSession s
+            where s.listener = :listener and s.status = com.unmute.model.SessionStatus.ENDED
+            order by s.endedAt desc""")
+    List<TalkSession> findEarnings(@Param("listener") User listener);
+
+    @Query("""
+            select coalesce(sum(s.companionEarningsCents), 0) from TalkSession s
+            where s.listener = :listener and s.status = com.unmute.model.SessionStatus.ENDED""")
+    long totalEarned(@Param("listener") User listener);
+
     /** Requests whose talker stopped watching: nobody is there to connect to. */
     @Query("""
             select s from TalkSession s

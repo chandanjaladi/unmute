@@ -9,6 +9,7 @@ import { SessionProvider } from './session/SessionContext';
 import AccountSettings from './pages/AccountSettings';
 import Help from './pages/Help';
 import History from './pages/History';
+import Earnings from './pages/Earnings';
 import Home from './pages/Home';
 import Listen from './pages/Listen';
 import ListenSession from './pages/ListenSession';
@@ -61,6 +62,7 @@ function App({ showIntro = true }) {
                 {/* Companions */}
                 <Route path="/listen" element={<RequireAuth><Listen /></RequireAuth>} />
                 <Route path="/listen/session/:id" element={<RequireAuth><ListenSession /></RequireAuth>} />
+                <Route path="/earnings" element={<RequireAuth><Earnings /></RequireAuth>} />
 
                 <Route path="/help" element={<Help />} />
 

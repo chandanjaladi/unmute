@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Phone } from 'lucide-react';
+import { ArrowLeft, EyeOff, Phone, Type, UserRound } from 'lucide-react';
+import SplitPage, { Points } from '../components/SplitPage';
 import { useAuth } from '../auth/AuthContext';
 import Alert from '../components/Alert';
 import Stepper from '../components/Stepper';
@@ -61,15 +62,24 @@ function SpeakerEntry() {
     }
   };
 
-  return (
+  const aside = (
     <>
       <Link to="/payment" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Back</Link>
       <Stepper current={3} />
-      <header className="page-head">
+      <header className="page-head page-head--start">
         <h1>What should we call you?</h1>
         <p>Optional. Leave it blank to stay anonymous.</p>
       </header>
+      <Points items={[
+        { Icon: UserRound, title: 'Only this name is shared', text: 'Your companion never sees your account or email.' },
+        { Icon: Type, title: 'Letters only', text: 'Any alphabet works: Asha, आशा, ఆశ.' },
+        { Icon: EyeOff, title: 'Or stay anonymous', text: 'Leave it blank and you’ll appear as Anonymous.' },
+      ]} />
+    </>
+  );
 
+  return (
+    <SplitPage aside={aside}>
       {loading ? null : !user ? (
         <LoginGate />
       ) : (
@@ -94,7 +104,7 @@ function SpeakerEntry() {
           </button>
         </form>
       )}
-    </>
+    </SplitPage>
   );
 }
 

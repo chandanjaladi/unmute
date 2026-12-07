@@ -41,6 +41,7 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `/session` | Waiting for a companion, then the live timer (Add time asks the companion), then a summary. Audio calling not built yet |
 | `/listen` | Companions: go available, pick languages, accept requests |
 | `/listen/session/:id` | Companions: the live session; answer requests for more time |
+| `/earnings` | Companions: balance, bank account, transfers, and what each session paid |
 | `/login`, `/signup` | Accounts for people who want to talk |
 | `/listener-login`, `/listener-signup` | Companion (listener) accounts |
 | `/account` | Name, email and password (logged in) |
@@ -66,5 +67,9 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:~/
 | `GET` | `/api/listener/dashboard` | Companions: availability, active session, waiting requests |
 | `PUT` | `/api/listener/availability` | Companions: `{"available", "languages"}` |
 | `POST` | `/api/listener/requests/{id}/accept`, `/decline` | Companions: take a request, or decline one made for them |
+| `GET` | `/api/listener/finances` | Companions: balance, totals, bank account (last 4 only), earnings, payouts |
+| `PUT` | `/api/listener/bank-account` | Companions: add or replace the payout account |
+| `POST` | `/api/listener/payouts` | Companions: transfer `{"amountCents"}` to the bank (demo: recorded, no money moves) |
+| `GET` / `POST` | `/api/notifications`, `/api/notifications/read` | Your notifications (asked for while away) / mark them read |
 
 Every `POST`/`PUT` must send the `XSRF-TOKEN` cookie's value in an `X-XSRF-TOKEN` header.

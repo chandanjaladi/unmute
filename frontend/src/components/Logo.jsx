@@ -20,7 +20,7 @@ export default function Logo() {
       <span className="brand__mark">
         <WaveMark />
       </span>
-      Unmute
+      <span className="brand__name">Unmute</span>
     </>
   );
 }

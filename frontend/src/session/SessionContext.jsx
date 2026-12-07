@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { api } from '../api/client';
-import { DEFAULT_DURATION, DEFAULT_LANGUAGE, findLanguage } from './options';
+import { defaultLanguage } from '../locale/languages';
+import { DEFAULT_DURATION, findLanguage } from './options';
 
 // The booking as it moves through the flow:
 //   Home (language, duration) -> Payment -> Join (optional name) -> Session
@@ -13,9 +14,9 @@ const LANGUAGE_KEY = 'unmute_language'; // remembered across visits
 function lastLanguage() {
   try {
     const saved = localStorage.getItem(LANGUAGE_KEY);
-    return findLanguage(saved) ? saved : DEFAULT_LANGUAGE;
+    return findLanguage(saved) ? saved : defaultLanguage();
   } catch {
-    return DEFAULT_LANGUAGE;
+    return defaultLanguage();
   }
 }
 
